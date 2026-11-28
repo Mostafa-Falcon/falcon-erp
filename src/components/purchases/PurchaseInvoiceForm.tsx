@@ -9,6 +9,7 @@ import { PurchasesRepository } from '@/modules/purchases/purchases_repository';
 import { ContactsRepository } from '@/modules/contacts/contacts_repository';
 import { InventoryRepository } from '@/modules/inventory/inventory_repository';
 import { ProductRepository } from '@/modules/inventory/product_repository';
+import { DocumentNumberService } from '@/core/sync/document_number_service';
 import { safeLower, formatNumber } from '@/lib/format';
 import { playSuccessSound } from '@/lib/success_sound';
 import {
@@ -63,6 +64,7 @@ interface Line {
   discountPercent: string; // Line Discount %
   salePrice: string; // Selling Price
   taxRate: string;
+  isNew?: boolean; // Not yet in the catalog — created when the invoice is saved
 }
 
 export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invoiceId: string) => void; editInvoiceId?: string }) {
@@ -210,6 +212,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
             discountPercent: String(l.discountPercent ?? '0'),
             salePrice: String(l.salePrice ?? '0'),
             taxRate: String(l.taxRate ?? '0'),
+            isNew: !!l.isNew,
           }));
           setLines(restoredLines);
         }
@@ -356,6 +359,20 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
       .slice(0, 8);
   }, [products, productSearchQuery]);
 
+  // Explicit "add new item" option — never auto-creates on a typo.
+  const canAddNewProduct = useMemo(() => {
+    const name = productSearchQuery.trim();
+    if (!name) return false;
+    const normalized = safeLower(name).replace(/\s+/g, ' ').trim();
+    const existsInCatalog = products.some(
+      (p) => safeLower(p.name).replace(/\s+/g, ' ').trim() === normalized
+    );
+    const alreadyInCart = lines.some(
+      (l) => safeLower(l.productName).replace(/\s+/g, ' ').trim() === normalized
+    );
+    return !existsInCatalog && !alreadyInCart;
+  }, [productSearchQuery, products, lines]);
+
   // Supplier Search Suggestions Filter
   const filteredSuppliers = useMemo(() => {
     const q = supplierSearchQuery.trim().toLowerCase();
@@ -406,6 +423,38 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
     setFormError('');
   };
 
+  // Add a genuinely new item to the cart. The actual catalog record is created on save.
+  const addNewProductLine = () => {
+    const name = productSearchQuery.trim();
+    if (!name) return;
+    const baseUnit = Object.values(unitsById).find((u) => safeLower(u.name) === 'قطعة');
+    if (!baseUnit) {
+      toast.error('الوحدة الأساسية «قطعة» غير موجودة — أضفها من إعدادات الوحدات أولًا.');
+      return;
+    }
+    const newLine: Line = {
+      id: uuidv4(),
+      productId: `new_${uuidv4()}`,
+      productName: name,
+      sku: '',
+      batchNumber: '',
+      expiryDate: '',
+      unitId: baseUnit.id,
+      conversionFactor: 1,
+      qty: '1',
+      cost: '0',
+      discountPercent: '0',
+      salePrice: '0',
+      taxRate: '0',
+      isNew: true,
+    };
+    setLines((prev) => [...prev, newLine]);
+    setProductSearchQuery('');
+    setIsProductDropdownOpen(false);
+    setFormError('');
+    toast.success(`تمت إضافة «${name}» للفاتورة كصنف جديد — أدخل سعري الشراء والبيع قبل الحفظ`);
+  };
+
   // Keyboard navigation inside product search bar
   const handleProductSearchKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
@@ -423,6 +472,8 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
       if (filteredProductSuggestions.length > 0) {
         const picked = filteredProductSuggestions[productHighlightedIndex] || filteredProductSuggestions[0];
         if (picked) addProductToInvoice(picked);
+      } else if (canAddNewProduct) {
+        addNewProductLine();
       }
     } else if (e.key === 'Escape') {
       setIsProductDropdownOpen(false);
@@ -514,6 +565,49 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
       return;
     }
 
+    // Create catalog records for explicitly-added new items before posting the invoice.
+    const createdProductIds = new Map<string, string>();
+    for (const line of lines.filter((l) => l.isNew)) {
+      const name = line.productName.trim();
+      const rawCost = Number(line.cost) || 0;
+      const salePrice = Number(line.salePrice) || 0;
+      if (!name || rawCost <= 0 || salePrice <= 0) {
+        setFormError(`أدخل سعر الشراء وسعر البيع للصنف الجديد «${name || 'بدون اسم'}».`);
+        return;
+      }
+      let baseUnit = Object.values(unitsById).find((u) => safeLower(u.name) === 'قطعة');
+      if (!baseUnit) baseUnit = await ProductRepository.createUnit('قطعة', 'قطعة', orgId);
+      const discPct = Math.max(0, Number(line.discountPercent) || 0);
+      const netCost = Math.round(rawCost * (1 - discPct / 100) * 100) / 100;
+      const sku = await DocumentNumberService.nextProductSku(orgId);
+      const product = await ProductRepository.createProduct({
+        org_id: orgId,
+        sku,
+        name,
+        item_type: 'storable',
+        measurement_type: 'unit',
+        has_levels: false,
+        base_unit_id: baseUnit.id,
+        purchase_price: netCost,
+        raw_purchase_price: rawCost,
+        purchase_discount_value: discPct,
+        purchase_discount_type: 'percent',
+        sale_price: salePrice,
+        tax_rate: Number(line.taxRate) || 0,
+        is_tax_inclusive: false,
+        tracks_batch: false,
+        tracks_expiry: false,
+        min_stock_alert: 0,
+        is_active: true,
+      }, [], [{
+        warehouse_id: warehouseId,
+        batch_number: `OPEN-${Date.now().toString().slice(-6)}`,
+        initial_quantity: Number(line.qty) * Number(line.conversionFactor || 1),
+        purchase_price: netCost,
+      }]);
+      createdProductIds.set(line.id, product.id);
+    }
+
     const items: {
       productId: string;
       batchNumber?: string;
@@ -527,32 +621,34 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
     }[] = [];
 
     for (const line of lines) {
+      const isNew = !!line.isNew;
+      const productId = createdProductIds.get(line.id) || line.productId;
       const p = products.find((x) => x.id === line.productId);
-      if (!p || !line.unitId || !(Number(line.qty) > 0)) {
+      if ((!p && !isNew) || !line.unitId || !(Number(line.qty) > 0)) {
         setFormError('أكمل بيانات كل الأصناف (الصنف والكمية والوحدة).');
         return;
       }
-      if (p.tracks_batch && !line.batchNumber.trim()) {
+      if (!isNew && p?.tracks_batch && !line.batchNumber.trim()) {
         setFormError(`أدخل رقم الدفعة للصنف «${p.name}».`);
         return;
       }
 
       // Update product sale_price if salePrice was edited
       const newSalePrice = Number(line.salePrice) || 0;
-      if (newSalePrice > 0 && newSalePrice !== p.sale_price) {
+      if (!isNew && newSalePrice > 0 && p && newSalePrice !== p.sale_price) {
         const { db } = await import('@/core/db/app_database');
         db.products.update(p.id, { sale_price: newSalePrice, updated_at: new Date().toISOString(), sync_status: 'pending' }).catch(() => {});
       }
 
       items.push({
-        productId: line.productId,
+        productId,
         batchNumber: line.batchNumber.trim() || undefined,
         expiryDate: line.expiryDate || undefined,
         unitId: line.unitId,
         conversionFactor: line.conversionFactor,
         quantity: Number(line.qty),
         unitCost: Number(line.cost) || 0,
-        salePrice: newSalePrice > 0 ? newSalePrice : p.sale_price,
+        salePrice: newSalePrice > 0 ? newSalePrice : (p?.sale_price ?? 0),
         taxRate: Number(line.taxRate) || 0,
       });
     }
@@ -820,7 +916,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
             </div>
 
             {/* Smart Suggestions Floating Dropdown (Matching Screenshot 3) */}
-            {isProductDropdownOpen && filteredProductSuggestions.length > 0 && (
+            {isProductDropdownOpen && (filteredProductSuggestions.length > 0 || canAddNewProduct) && (
               <div className="absolute right-0 left-0 top-full mt-2 bg-surface border-2 border-blue-500/80 rounded-2xl shadow-2xl z-50 overflow-hidden max-h-80 overflow-y-auto">
                 {filteredProductSuggestions.map((p, idx) => {
                   const avail = stockMap[p.id] || 0;
@@ -855,6 +951,21 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
                     </div>
                   );
                 })}
+                {canAddNewProduct && (
+                  <button
+                    type="button"
+                    onClick={addNewProductLine}
+                    className="w-full p-3.5 flex items-center justify-between bg-emerald-50 dark:bg-emerald-950/40 border-t border-emerald-200 dark:border-emerald-800 text-right hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                      <Plus className="w-4 h-4" />
+                      إضافة صنف جديد باسم «{productSearchQuery.trim()}»
+                    </span>
+                    <span className="text-3xs font-bold text-emerald-700 dark:text-emerald-400">
+                      وحدة: قطعة · باركود تلقائي
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -914,6 +1025,11 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
                         <div className="space-y-0.5">
                           <span className="block font-black text-slate-900 dark:text-white text-xs">{line.productName}</span>
                           <div className="flex items-center gap-2">
+                            {line.isNew && (
+                              <span className="text-3xs font-black px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                صنف جديد
+                              </span>
+                            )}
                             {line.sku && <span className="text-4xs font-mono text-slate-400">{line.sku}</span>}
                             <span className="text-4xs font-bold text-blue-600 dark:text-blue-400">
                               رصيد: {availStock} {unitsById[line.unitId]?.symbol || 'قطعة'}
@@ -923,21 +1039,27 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
                       </td>
 
                       <td className="py-3 px-2">
-                        <Select
-                          value={line.unitId}
-                          onValueChange={(val) => onUnitChange(idx, val)}
-                        >
-                          <SelectTrigger className="w-full h-9 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold shadow-2xs">
-                            <SelectValue placeholder="الوحدة..." />
-                          </SelectTrigger>
-                          <SelectContent className="z-50 bg-surface border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl">
-                            {(unitOptions[line.productId] || []).map((u) => (
-                              <SelectItem key={u.unitId} value={u.unitId} className="text-xs font-bold cursor-pointer">
-                                {unitsById[u.unitId]?.symbol || 'وحدة'}{u.factor !== 1 ? ` (×${u.factor})` : ''}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        {line.isNew ? (
+                          <div className="w-full h-9 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center text-xs font-black text-emerald-700 dark:text-emerald-300">
+                            قطعة
+                          </div>
+                        ) : (
+                          <Select
+                            value={line.unitId}
+                            onValueChange={(val) => onUnitChange(idx, val)}
+                          >
+                            <SelectTrigger className="w-full h-9 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold shadow-2xs">
+                              <SelectValue placeholder="الوحدة..." />
+                            </SelectTrigger>
+                            <SelectContent className="z-50 bg-surface border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl">
+                              {(unitOptions[line.productId] || []).map((u) => (
+                                <SelectItem key={u.unitId} value={u.unitId} className="text-xs font-bold cursor-pointer">
+                                  {unitsById[u.unitId]?.symbol || 'وحدة'}{u.factor !== 1 ? ` (×${u.factor})` : ''}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
                       </td>
 
                       <td className="py-3 px-2">
