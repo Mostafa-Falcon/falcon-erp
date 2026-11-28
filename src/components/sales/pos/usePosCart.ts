@@ -1,4 +1,5 @@
 ﻿import { safeLower } from '@/lib/format';
+import { playCartAddSound } from '@/lib/success_sound';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from'react';
 import { toast } from'sonner';
 import { ScaleManager, ScaleConfig } from'@/lib/scale_manager';
@@ -282,6 +283,7 @@ export function usePosCart({
  setIsSearchOpen(false);
  setSearchHighlightedIndex(0);
  toast.success(`تمت إضافة «${product.name}» (${clampedQty}) للسلة`);
+ void playCartAddSound(orgId);
  };
 
  // Reset highlight index when query or results change

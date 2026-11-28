@@ -1,6 +1,6 @@
 import { SettingsRepository } from '@/modules/settings/settings_repository';
 
-export type SuccessSoundKind = 'sale' | 'purchase';
+export type SuccessSoundKind = 'sale' | 'purchase' | 'cart_add';
 
 type Note = {
   frequency: number;
@@ -13,11 +13,13 @@ type Note = {
 const SOUND_KEYS: Record<SuccessSoundKind, string> = {
   sale: 'sale_success_sound',
   purchase: 'purchase_success_sound',
+  cart_add: 'cart_add_sound',
 };
 
 const DEFAULT_THEME: Record<SuccessSoundKind, string> = {
   sale: 'chime',
   purchase: 'register',
+  cart_add: 'click',
 };
 
 const THEMES: Record<string, Note[]> = {
@@ -39,6 +41,11 @@ const THEMES: Record<string, Note[]> = {
   ],
   classic: [
     { frequency: 1046.5, type: 'square', start: 0, duration: 0.2 },
+  ],
+  // Very short two-tap click — confirms a product landed in the POS cart.
+  click: [
+    { frequency: 740, type: 'sine', start: 0, duration: 0.06 },
+    { frequency: 990, type: 'sine', start: 0.055, duration: 0.08 },
   ],
 };
 
@@ -81,6 +88,7 @@ export async function playSuccessSound(kind: SuccessSoundKind, orgId: string): P
     if (ctx.state === 'suspended') await ctx.resume();
 
     const now = ctx.currentTime;
+    const peakGain = kind === 'cart_add' ? 0.28 : 0.4;
     let lastOscillator: OscillatorNode | null = null;
 
     for (const note of notes) {
@@ -89,7 +97,7 @@ export async function playSuccessSound(kind: SuccessSoundKind, orgId: string): P
       osc.type = note.type;
       osc.frequency.setValueAtTime(note.frequency, now + note.start);
       gain.gain.setValueAtTime(0.0001, now + note.start);
-      gain.gain.exponentialRampToValueAtTime(0.12, now + note.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(peakGain, now + note.start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -103,4 +111,9 @@ export async function playSuccessSound(kind: SuccessSoundKind, orgId: string): P
   } catch {
     // Audio is best-effort; the document is already saved at this point.
   }
+}
+
+/** Short confirmation tone when an item is added to the POS cart. */
+export function playCartAddSound(orgId: string): Promise<void> {
+  return playSuccessSound('cart_add', orgId);
 }
