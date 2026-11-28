@@ -7,7 +7,12 @@ type Note = {
   type: OscillatorType;
   start: number;
   duration: number;
+  gain?: number; // per-note scale so a chord can be loud without clipping
 };
+
+const RING_URL = '/Ring.ogg';
+const RING_GAIN = 1.4; // owner-supplied clip is played above unity so it is clearly audible
+let cachedRingBuffer: AudioBuffer | null = null;
 
 /** Per-event setting keys. Absent values fall back to the defaults below. */
 const SOUND_KEYS: Record<SuccessSoundKind, string> = {
@@ -17,12 +22,21 @@ const SOUND_KEYS: Record<SuccessSoundKind, string> = {
 };
 
 const DEFAULT_THEME: Record<SuccessSoundKind, string> = {
-  sale: 'chime',
-  purchase: 'register',
-  cart_add: 'click',
+  sale: 'ring',
+  purchase: 'ring',
+  cart_add: 'ring',
 };
 
 const THEMES: Record<string, Note[]> = {
+  // Cash-drawer bell: short mechanical tap + bright two-ding chime.
+  // Per-note gains keep the combined peak below clipping while sounding loud.
+  cashier: [
+    { frequency: 330, type: 'triangle', start: 0, duration: 0.05, gain: 0.25 },
+    { frequency: 1046.5, type: 'sine', start: 0.03, duration: 0.3, gain: 0.5 },
+    { frequency: 1567.98, type: 'sine', start: 0.04, duration: 0.28, gain: 0.25 },
+    { frequency: 2093, type: 'sine', start: 0.05, duration: 0.2, gain: 0.1 },
+    { frequency: 1318.51, type: 'sine', start: 0.2, duration: 0.26, gain: 0.42 },
+  ],
   // Ascending, bright triad — confirms a completed sale.
   chime: [
     { frequency: 523.25, type: 'sine', start: 0, duration: 0.16 },
@@ -78,11 +92,45 @@ export async function playSuccessSound(kind: SuccessSoundKind, orgId: string): P
     ]);
     if (enabled === 'false' || theme === 'off') return;
 
-    const notes = THEMES[theme || DEFAULT_THEME[kind]] || THEMES[DEFAULT_THEME[kind]];
+    const resolvedTheme = theme || DEFAULT_THEME[kind];
     const AudioCtor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtor || notes.length === 0) return;
+    if (!AudioCtor) return;
+
+    // Owner-supplied clip: decode once, then play it louder than unity.
+    // If decoding fails for any browser, fall back to the generated cashier tone.
+    if (resolvedTheme === 'ring') {
+      let played = false;
+      try {
+        const ringCtx = new AudioCtor();
+        if (ringCtx.state === 'suspended') await ringCtx.resume();
+        if (!cachedRingBuffer) {
+          const response = await fetch(RING_URL);
+          if (response.ok) {
+            cachedRingBuffer = await ringCtx.decodeAudioData(await response.arrayBuffer());
+          }
+        }
+        if (cachedRingBuffer) {
+          const source = ringCtx.createBufferSource();
+          const boost = ringCtx.createGain();
+          boost.gain.value = RING_GAIN;
+          source.buffer = cachedRingBuffer;
+          source.connect(boost);
+          boost.connect(ringCtx.destination);
+          source.onended = () => void ringCtx.close();
+          source.start();
+          played = true;
+        }
+      } catch {
+        cachedRingBuffer = null;
+      }
+      if (played) return;
+    }
+
+    const fallbackTheme = resolvedTheme === 'ring' ? 'cashier' : resolvedTheme;
+    const notes = THEMES[fallbackTheme] || THEMES['cashier'];
+    if (notes.length === 0) return;
 
     const ctx = new AudioCtor();
     if (ctx.state === 'suspended') await ctx.resume();
@@ -96,8 +144,9 @@ export async function playSuccessSound(kind: SuccessSoundKind, orgId: string): P
       const gain = ctx.createGain();
       osc.type = note.type;
       osc.frequency.setValueAtTime(note.frequency, now + note.start);
+      const notePeak = peakGain * (note.gain ?? 1);
       gain.gain.setValueAtTime(0.0001, now + note.start);
-      gain.gain.exponentialRampToValueAtTime(peakGain, now + note.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(notePeak, now + note.start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
