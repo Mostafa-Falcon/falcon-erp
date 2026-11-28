@@ -88,7 +88,7 @@ export async function playSuccessSound(kind: SuccessSoundKind, orgId: string): P
     if (ctx.state === 'suspended') await ctx.resume();
 
     const now = ctx.currentTime;
-    const peakGain = kind === 'cart_add' ? 0.28 : 0.4;
+    const peakGain = kind === 'cart_add' ? 0.48 : 0.68;
     let lastOscillator: OscillatorNode | null = null;
 
     for (const note of notes) {
