@@ -95,6 +95,19 @@ function NewItemContent() {
  );
  }
 
+ // The session can disappear while this page is mounted (another tab logout,
+ // storage cleared, etc.). Guard the render before touching currentUser.org_id.
+ if (!currentUser?.org_id) {
+  return (
+   <AppShell title={isPharmacy ? (editId ? 'تعديل الدواء' : 'إضافة دواء جديد') : (editId ? 'تعديل الصنف' : 'إضافة صنف جديد')}>
+    <div className="flex flex-col items-center justify-center py-24 gap-3 text-center">
+     <div className="w-8 h-8 border-3 border-[#558b2f] border-t-transparent rounded-full animate-spin" />
+     <p className="text-xs font-bold text-slate-500">جارٍ التحقق من بيانات الجلسة...</p>
+    </div>
+   </AppShell>
+  );
+ }
+
  if (isLoading) {
  return (
  <AppShell title={isPharmacy ? (editId ?'تعديل الدواء':'إضافة دواء جديد') : (editId ?'تعديل الصنف':'إضافة صنف جديد')}>
@@ -129,7 +142,7 @@ function NewItemContent() {
  subtitle={pageSubtitle}
  >
  <ProductForm
- orgId={currentUser!.org_id!}
+ orgId={currentUser.org_id}
  categories={categories}
  brands={brands}
  productTypes={productTypes}
