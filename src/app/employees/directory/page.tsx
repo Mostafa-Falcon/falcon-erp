@@ -331,10 +331,10 @@ function EmployeesContent() {
  <td className="py-3 pr-3">
  <div className="flex items-center gap-2.5">
  <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-black flex items-center justify-center text-xs">
- {emp.full_name.charAt(0)}
+ {(emp.full_name || emp.username || '؟').charAt(0)}
  </div>
  <div className="flex flex-col">
- <span className="text-slate-900 dark:text-white">{emp.full_name}</span>
+ <span className="text-slate-900 dark:text-white">{emp.full_name || emp.username || 'موظف'}</span>
  {(emp.job_title || departmentName(emp.department_id)) && (
  <span className="text-3xs text-slate-400 font-bold">
  {[emp.job_title, departmentName(emp.department_id)].filter(Boolean).join('•')}
@@ -343,7 +343,7 @@ function EmployeesContent() {
  </div>
  </div>
  </td>
- <td className="py-3">{getRoleBadge(emp.role)}</td>
+ <td className="py-3">{getRoleBadge(emp.role || 'cashier')}</td>
  <td className="py-3 text-2xs">{branchName(emp.branch_id)}</td>
  <td className="py-3 font-mono">{emp.username}</td>
  <td className="py-3 text-2xs text-slate-500 dark:text-slate-400">
