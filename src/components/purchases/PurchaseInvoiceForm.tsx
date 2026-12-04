@@ -95,6 +95,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [formError, setFormError] = useState('');
+  const [originalInvoiceTotal, setOriginalInvoiceTotal] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const submitLockRef = useRef(false);
 
@@ -323,6 +324,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         setSupplierInvoiceNumber(inv.invoice_number || '');
         if (inv.invoice_date) setPurchaseDate(String(inv.invoice_date).slice(0, 10));
         setCustomPaidAmount(String(inv.paid_amount || 0));
+        setOriginalInvoiceTotal(Number(inv.total) || 0);
         setAdditionalDiscount(String(inv.discount_amount || 0));
         setNotes(inv.notes || '');
         setLines(invItems.map((it) => ({
@@ -1008,6 +1010,15 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
           <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 px-4 py-3 text-xs font-bold text-red-700 dark:text-red-300 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{formError}</span>
+          </div>
+        )}
+
+        {editInvoiceId && originalInvoiceTotal !== null && Math.abs(total - originalInvoiceTotal) > 0.01 && (
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 px-4 py-3 text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>
+              تحذير: مجموع السطور الحالي ({formatNumber(total)} ج.م) لا يساوي إجمالي الفاتورة الأصلي ({formatNumber(originalInvoiceTotal)} ج.م). أكمل الأصناف الناقصة من بيانك قبل الحفظ، وإلا سيُعاد حساب الإجمالي على السطور الموجودة فقط.
+            </span>
           </div>
         )}
 
