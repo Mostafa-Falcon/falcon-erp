@@ -59,6 +59,7 @@ export class InventoryRepository {
  referenceId?: string | null;
  notes?: string;
  userId: string;
+ allowNegative?: boolean;
  }): Promise<{ success: boolean; newBalance: number; error?: string }> {
  return StockMovementService.recordStockMovement(params);
  }

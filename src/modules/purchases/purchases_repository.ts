@@ -594,6 +594,8 @@ export class PurchasesRepository {
  referenceType: 'purchase_invoice',
  referenceId: invoice.id,
  userId: params.userId,
+ // Reversing the old document must not be blocked by stale local stock.
+ allowNegative: true,
  notes: 'عكس أثر فاتورة قبل التعديل',
  });
  if (!rr.success) throw new Error(rr.error || 'تعذر عكس حركة المخزون القديمة.');

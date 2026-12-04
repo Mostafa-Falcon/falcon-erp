@@ -165,6 +165,8 @@ export class StockMovementService {
 		referenceNumber?: string;
 		notes?: string;
 		userId: string;
+		/** Bypass the local "not enough stock" guard (used when reversing a document). */
+		allowNegative?: boolean;
 	}): Promise<{ success: boolean; newBalance: number; error?: string }> {
 		if (params.quantity === 0) {
 			return { success: false, newBalance: 0, error: 'الكمية لا يمكن أن تكون صفراً.' };
@@ -196,7 +198,7 @@ export class StockMovementService {
 					const baseUnit = product ? await db.units.get(product.base_unit_id) : undefined;
 					const baseUnitName = baseUnit?.name || '';
 					const unitName = params.unitName?.trim() || unit?.name || baseUnitName || '';
-					const allowNegative = allowNegativeSetting?.value === 'true';
+					const allowNegative = params.allowNegative === true || allowNegativeSetting?.value === 'true';
 					const currentStock = await db.stock_levels.get(stockId);
 					const currentQty = currentStock?.quantity || 0;
 					const newBalance = currentQty + baseQuantity;
