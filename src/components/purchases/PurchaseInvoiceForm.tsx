@@ -555,7 +555,11 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
   const save = async () => {
     setFormError('');
     if (isSaving || submitLockRef.current) return;
-    if (!currentUser) return;
+    if (!currentUser) {
+      setFormError('انتهت الجلسة. سجّل الدخول من جديد ثم حاول حفظ الفاتورة.');
+      toast.error('انتهت الجلسة. سجّل الدخول من جديد.');
+      return;
+    }
     if (!supplierId || !warehouseId) {
       setFormError('يرجى اختيار المورد والمخزن لإتمام الفاتورة.');
       return;
@@ -565,8 +569,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
       return;
     }
 
-    // Create catalog records for explicitly-added new items before posting the invoice.
-    const createdProductIds = new Map<string, string>();
+    // Validate brand-new items BEFORE any write. No catalog record is created here.
     for (const line of lines.filter((l) => l.isNew)) {
       const name = line.productName.trim();
       const rawCost = Number(line.cost) || 0;
@@ -575,93 +578,103 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         setFormError(`أدخل سعر الشراء وسعر البيع للصنف الجديد «${name || 'بدون اسم'}».`);
         return;
       }
-      let baseUnit = Object.values(unitsById).find((u) => safeLower(u.name) === 'قطعة');
-      if (!baseUnit) baseUnit = await ProductRepository.createUnit('قطعة', 'قطعة', orgId);
-      const discPct = Math.max(0, Number(line.discountPercent) || 0);
-      const netCost = Math.round(rawCost * (1 - discPct / 100) * 100) / 100;
-      const sku = await DocumentNumberService.nextProductSku(orgId);
-      const product = await ProductRepository.createProduct({
-        org_id: orgId,
-        sku,
-        name,
-        item_type: 'storable',
-        measurement_type: 'unit',
-        has_levels: false,
-        base_unit_id: baseUnit.id,
-        purchase_price: netCost,
-        raw_purchase_price: rawCost,
-        purchase_discount_value: discPct,
-        purchase_discount_type: 'percent',
-        sale_price: salePrice,
-        tax_rate: Number(line.taxRate) || 0,
-        is_tax_inclusive: false,
-        tracks_batch: false,
-        tracks_expiry: false,
-        min_stock_alert: 0,
-        is_active: true,
-      }, [], [{
-        warehouse_id: warehouseId,
-        batch_number: `OPEN-${Date.now().toString().slice(-6)}`,
-        initial_quantity: Number(line.qty) * Number(line.conversionFactor || 1),
-        purchase_price: netCost,
-      }]);
-      createdProductIds.set(line.id, product.id);
-    }
-
-    const items: {
-      productId: string;
-      batchNumber?: string;
-      expiryDate?: string | null;
-      unitId: string;
-      conversionFactor: number;
-      quantity: number;
-      unitCost: number;
-      salePrice?: number;
-      taxRate?: number;
-    }[] = [];
-
-    for (const line of lines) {
-      const isNew = !!line.isNew;
-      const productId = createdProductIds.get(line.id) || line.productId;
-      const p = products.find((x) => x.id === line.productId);
-      if ((!p && !isNew) || !line.unitId || !(Number(line.qty) > 0)) {
-        setFormError('أكمل بيانات كل الأصناف (الصنف والكمية والوحدة).');
+      const normalized = safeLower(name).replace(/\s+/g, ' ').trim();
+      if (
+        products.some((p) => safeLower(p.name).replace(/\s+/g, ' ').trim() === normalized) ||
+        lines.some((l) => !l.isNew && safeLower(l.productName).replace(/\s+/g, ' ').trim() === normalized)
+      ) {
+        setFormError(`الصنف «${name}» موجود بالفعل. احذف السطر واختر الصنف من البحث بدل تكراره.`);
         return;
       }
-      if (!isNew && p?.tracks_batch && !line.batchNumber.trim()) {
-        setFormError(`أدخل رقم الدفعة للصنف «${p.name}».`);
-        return;
-      }
-
-      // Update product sale_price if salePrice was edited
-      const newSalePrice = Number(line.salePrice) || 0;
-      if (!isNew && newSalePrice > 0 && p && newSalePrice !== p.sale_price) {
-        const { db } = await import('@/core/db/app_database');
-        db.products.update(p.id, { sale_price: newSalePrice, updated_at: new Date().toISOString(), sync_status: 'pending' }).catch(() => {});
-      }
-
-      items.push({
-        productId,
-        batchNumber: line.batchNumber.trim() || undefined,
-        expiryDate: line.expiryDate || undefined,
-        unitId: line.unitId,
-        conversionFactor: line.conversionFactor,
-        quantity: Number(line.qty),
-        unitCost: Number(line.cost) || 0,
-        salePrice: newSalePrice > 0 ? newSalePrice : (p?.sale_price ?? 0),
-        taxRate: Number(line.taxRate) || 0,
-      });
-    }
-
-    if (items.length === 0) {
-      setFormError('أضف صنفاً واحداً على الأقل للفاتورة.');
-      return;
     }
 
     submitLockRef.current = true;
     setIsSaving(true);
 
+    const createdProductIds = new Map<string, string>();
+
     try {
+      // Create catalog records only AFTER all validation passes. If anything
+      // below fails, these are rolled back so retries cannot create duplicates.
+      for (const line of lines.filter((l) => l.isNew)) {
+        let baseUnit = Object.values(unitsById).find((u) => safeLower(u.name) === 'قطعة');
+        if (!baseUnit) baseUnit = await ProductRepository.createUnit('قطعة', 'قطعة', orgId);
+        const discPct = Math.max(0, Number(line.discountPercent) || 0);
+        const rawCost = Math.max(0, Number(line.cost) || 0);
+        const netCost = Math.round(rawCost * (1 - discPct / 100) * 100) / 100;
+        const sku = await DocumentNumberService.nextProductSku(orgId);
+        const product = await ProductRepository.createProduct({
+          org_id: orgId,
+          sku,
+          name: line.productName.trim(),
+          item_type: 'storable',
+          measurement_type: 'unit',
+          has_levels: false,
+          base_unit_id: baseUnit.id,
+          purchase_price: netCost,
+          raw_purchase_price: rawCost,
+          purchase_discount_value: discPct,
+          purchase_discount_type: 'percent',
+          sale_price: Number(line.salePrice) || 0,
+          tax_rate: Number(line.taxRate) || 0,
+          is_tax_inclusive: false,
+          tracks_batch: false,
+          tracks_expiry: false,
+          min_stock_alert: 0,
+          is_active: true,
+        }, [], [{
+          warehouse_id: warehouseId,
+          batch_number: `OPEN-${Date.now().toString().slice(-6)}`,
+          initial_quantity: Number(line.qty) * Number(line.conversionFactor || 1),
+          purchase_price: netCost,
+        }]);
+        createdProductIds.set(line.id, product.id);
+      }
+
+      const items: {
+        productId: string;
+        batchNumber?: string;
+        expiryDate?: string | null;
+        unitId: string;
+        conversionFactor: number;
+        quantity: number;
+        unitCost: number;
+        salePrice?: number;
+        taxRate?: number;
+      }[] = [];
+
+      for (const line of lines) {
+        const isNew = !!line.isNew;
+        const productId = createdProductIds.get(line.id) || line.productId;
+        const p = products.find((x) => x.id === line.productId);
+        if (!line.unitId || !(Number(line.qty) > 0)) {
+          throw new Error('أكمل بيانات كل الأصناف (الصنف والكمية والوحدة).');
+        }
+        if (!isNew && (!p || (p.tracks_batch && !line.batchNumber.trim()))) {
+          throw new Error(p?.tracks_batch ? `أدخل رقم الدفعة للصنف «${p.name}».` : 'أكمل بيانات كل الأصناف (الصنف والكمية والوحدة).');
+        }
+
+        const newSalePrice = Number(line.salePrice) || 0;
+        if (!isNew && newSalePrice > 0 && p && newSalePrice !== p.sale_price) {
+          const { db } = await import('@/core/db/app_database');
+          db.products.update(p.id, { sale_price: newSalePrice, updated_at: new Date().toISOString(), sync_status: 'pending' }).catch(() => {});
+        }
+
+        items.push({
+          productId,
+          batchNumber: line.batchNumber.trim() || undefined,
+          expiryDate: line.expiryDate || undefined,
+          unitId: line.unitId,
+          conversionFactor: line.conversionFactor,
+          quantity: Number(line.qty),
+          unitCost: Number(line.cost) || 0,
+          salePrice: newSalePrice > 0 ? newSalePrice : (p?.sale_price ?? 0),
+          taxRate: Number(line.taxRate) || 0,
+        });
+      }
+
+      if (items.length === 0) throw new Error('أضف صنفاً واحداً على الأقل للفاتورة.');
+
       const actualPaymentType = (paidVal >= total && total > 0) ? 'cash' : (paidVal <= 0) ? 'credit' : 'split';
 
       const invoice = editInvoiceId
@@ -705,7 +718,17 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
       onSaved(invoice.id);
     } catch (err: any) {
       console.error(err);
-      setFormError(err?.message || 'حدث خطأ أثناء حفظ الفاتورة.');
+      // Roll back any catalog record created for this failed attempt.
+      for (const productId of createdProductIds.values()) {
+        try {
+          await ProductRepository.permanentlyDeleteProduct(productId);
+        } catch (rollbackError) {
+          console.error('[PurchaseInvoiceForm] rollback failed:', rollbackError);
+        }
+      }
+      const message = err?.message || 'حدث خطأ أثناء حفظ الفاتورة.';
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSaving(false);
       submitLockRef.current = false;
