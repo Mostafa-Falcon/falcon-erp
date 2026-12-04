@@ -573,6 +573,9 @@ export class PurchasesRepository {
  db.treasuries,
  db.contacts,
  db.contact_transactions,
+ db.journal_entries,
+ db.journal_entry_lines,
+ db.accounts,
  db.sync_queue,
  ], async () => {
  // ---- A. REVERSE old effects (mirror of deletePurchaseInvoice, without voiding) ----
