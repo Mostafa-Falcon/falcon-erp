@@ -639,6 +639,11 @@ export class AuthRepository {
 		if (typeof window !== 'undefined') {
 			localStorage.removeItem(this.SESSION_STORAGE_KEY);
 			localStorage.removeItem('falcon_active_branch_id');
+			// Stale drafts must never be restored into a NEW invoice form after
+			// re-login — that turns an attempted edit into a duplicate document.
+			for (const key of Object.keys(localStorage)) {
+				if (key.includes('_draft_')) localStorage.removeItem(key);
+			}
 			document.cookie =
 				'falcon_session_active=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
 		}
