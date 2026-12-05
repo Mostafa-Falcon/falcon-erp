@@ -62,6 +62,24 @@ export class TreasuryRepository {
  const existing = await db.treasuries.where('org_id').equals(params.orgId).and((t) => t.is_active).first();
  if (existing) return existing;
 
+ // After logout the local Dexie cache is wiped. Never create a second
+ // "الخزينة الرئيسية" if the cloud already has one for this organization.
+ try {
+  const { data } = await supabase
+   .from('treasuries')
+   .select('*')
+   .eq('org_id', params.orgId)
+   .eq('is_active', true)
+   .limit(1);
+  if (data && data.length > 0) {
+   const cloudTreasury = data[0] as Treasury;
+   await db.treasuries.put(cloudTreasury);
+   return cloudTreasury;
+  }
+ } catch {
+  // Offline / RLS — fall back to the local creation path.
+ }
+
  const now = new Date().toISOString();
  const defaultTreasury: Treasury = {
  id: uuidv4(),
