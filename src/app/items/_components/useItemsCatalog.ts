@@ -350,10 +350,10 @@ export function useItemsCatalog() {
  // Quick filter tabs
  const stock = stockMap[p.id] || 0;
  if (quickFilter ==='low_stock') {
- return p.item_type ==='storable'&& (stock < 1 || stock <= (p.min_stock_alert || 0));
+ return p.is_active !== false && p.item_type ==='storable' && (stock < 1 || stock <= (p.min_stock_alert || 0));
  }
  if (quickFilter ==='out_of_stock') {
- return p.item_type ==='storable'&& stock <= 0;
+ return p.is_active !== false && p.item_type ==='storable' && stock <= 0;
  }
  if (quickFilter ==='quick_pos') {
  return !!p.is_quick_pos;

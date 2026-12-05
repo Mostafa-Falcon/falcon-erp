@@ -187,14 +187,38 @@ export class SalesRepository {
     }
 
     const now = new Date().toISOString();
-    const difference = actualClosingBalance - shift.expected_closing_balance;
-    const cardAmt = actualCardBalance !== undefined ? actualCardBalance : (shift.total_sales_card || 0);
+
+    // Recompute the shift totals from the actual documents at closing time.
+    // Sales saved locally must not be lost just because their sync is still pending.
+    const shiftInvoices = (await db.sales_invoices.where('shift_id').equals(shiftId).toArray())
+      .filter((inv) => !inv.is_deleted && inv.status !== 'cancelled');
+    const shiftReturns = await db.sales_returns.where('shift_id').equals(shiftId).toArray();
+    const shiftExpenses = (await db.expenses.where('shift_id').equals(shiftId).toArray())
+      .filter((exp) => !exp.is_deleted);
+
+    const cashSales = roundMoney(shiftInvoices.reduce((sum, inv) => sum + (Number(inv.cash_amount) || 0), 0));
+    const cardSales = roundMoney(shiftInvoices.reduce((sum, inv) => sum + (Number(inv.card_amount) || 0), 0));
+    const creditSales = roundMoney(shiftInvoices.reduce((sum, inv) => sum + (Number(inv.remaining_amount) || 0), 0));
+    const cashReturns = roundMoney(shiftReturns.reduce((sum, ret) => sum + (Number(ret.refunded_amount) || 0), 0));
+    const totalExpenses = roundMoney(shiftExpenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0));
+    const recomputedExpected = roundMoney(
+      (Number(shift.opening_balance) || 0) + cashSales - cashReturns - totalExpenses
+    );
+
+    const difference = actualClosingBalance - recomputedExpected;
+    const cardAmt = actualCardBalance !== undefined ? actualCardBalance : cardSales;
     const totalShiftAmount = actualClosingBalance + cardAmt;
 
     const targetTreasuryId = destinationTreasuryId || shift.treasury_id;
 
     const updatedShift: CashierShift = {
       ...shift,
+      total_sales_cash: cashSales,
+      total_sales_card: cardSales,
+      total_sales_credit: creditSales,
+      total_returns_cash: cashReturns,
+      total_expenses: totalExpenses,
+      expected_closing_balance: recomputedExpected,
       actual_closing_balance: actualClosingBalance,
       actual_card_balance: cardAmt,
       destination_treasury_id: targetTreasuryId,
@@ -215,6 +239,12 @@ export class SalesRepository {
     await db.transaction('rw', tablesToLock, async () => {
       await db.cashier_shifts.put(updatedShift);
       await SyncQueueManager.enqueue('cashier_shifts', shiftId, 'update', updatedShift);
+      await SyncQueueManager.enqueueDelta('cashier_shifts', shiftId, {
+        total_sales_cash: cashSales,
+        total_sales_card: cardSales,
+        total_sales_credit: creditSales,
+        expected_closing_balance: recomputedExpected,
+      }, {});
 
       // Only add to destination treasury if transferring cash to a DIFFERENT treasury upon closing.
       // (Sales invoices already add cash to shift.treasury_id in real-time during POS transactions).

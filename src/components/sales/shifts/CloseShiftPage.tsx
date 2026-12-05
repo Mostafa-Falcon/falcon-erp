@@ -12,6 +12,7 @@ import {
 import { db } from'@/core/db/app_database';
 import { SalesRepository } from'@/modules/sales/sales_repository';
 import { useSessionStore } from'@/core/state/useSessionStore';
+import { syncCoordinator } from '@/core/sync/sync_coordinator';
 import type {
  CashierShift,
  SalesInvoice,
@@ -307,6 +308,8 @@ export function CloseShiftPageView() {
 
  try {
  setIsBusy(true);
+ // Flush any pending local sales before the shift is closed and re-totalled.
+ await syncCoordinator.triggerSync();
  const actualCashVal = parseFloat(String(actualCash).replace(/,/g,'')) || 0;
  const actualCardVal = parseFloat(String(actualCard).replace(/,/g,'')) || 0;
 
