@@ -128,15 +128,17 @@ export function PosRecentOperationsModal({
  .toArray();
  }
 
- // If active shift has no invoices or no active shift, load latest branch invoices
- if (list.length === 0 && currentUser?.branch_id) {
+ // Only fall back to branch history when there is NO active shift.
+ // Showing older invoices while a shift is active makes it look like the
+ // current shift contains sales it never had.
+ if (!activeShift && list.length === 0 && currentUser?.branch_id) {
  list = await db.sales_invoices
  .where('branch_id')
  .equals(currentUser.branch_id)
  .reverse()
  .limit(30)
  .toArray();
- } else if (list.length === 0) {
+ } else if (!activeShift && list.length === 0) {
  list = await db.sales_invoices.toCollection().reverse().limit(30).toArray();
  }
 
