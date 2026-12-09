@@ -195,14 +195,25 @@ export class SalesRepository {
     const shiftReturns = await db.sales_returns.where('shift_id').equals(shiftId).toArray();
     const shiftExpenses = (await db.expenses.where('shift_id').equals(shiftId).toArray())
       .filter((exp) => !exp.is_deleted);
+    const shiftVouchers = (await db.financial_vouchers.where('shift_id').equals(shiftId).toArray())
+      .filter((v) => !v.is_reversed);
 
     const cashSales = roundMoney(shiftInvoices.reduce((sum, inv) => sum + (Number(inv.cash_amount) || 0), 0));
     const cardSales = roundMoney(shiftInvoices.reduce((sum, inv) => sum + (Number(inv.card_amount) || 0), 0));
     const creditSales = roundMoney(shiftInvoices.reduce((sum, inv) => sum + (Number(inv.remaining_amount) || 0), 0));
     const cashReturns = roundMoney(shiftReturns.reduce((sum, ret) => sum + (Number(ret.refunded_amount) || 0), 0));
     const totalExpenses = roundMoney(shiftExpenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0));
+    // نفس معادلة شاشة إقفال الورديّة (CloseShiftPage):
+    // افتتاح + مبيعات كاش − مرتجعات + تحصيل ديون − مصروفات − سندات صرف.
+    const debtCollections = roundMoney(shiftVouchers
+      .filter((v) => v.type === 'receipt')
+      .reduce((sum, v) => sum + (Number(v.amount) || 0), 0));
+    const supplierPayments = roundMoney(shiftVouchers
+      .filter((v) => v.type === 'payment')
+      .reduce((sum, v) => sum + (Number(v.amount) || 0), 0));
     const recomputedExpected = roundMoney(
-      (Number(shift.opening_balance) || 0) + cashSales - cashReturns - totalExpenses
+      (Number(shift.opening_balance) || 0) + cashSales - cashReturns
+      + debtCollections - totalExpenses - supplierPayments
     );
 
     const difference = actualClosingBalance - recomputedExpected;

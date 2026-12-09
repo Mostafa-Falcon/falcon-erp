@@ -546,13 +546,33 @@ export class DataResetRepository {
  0
  );
  const creditSales = remainingShiftSales.reduce((sum, inv) => sum + (inv.remaining_amount || 0), 0);
+ const shiftReturns = (await db.sales_returns.where('shift_id').equals(shiftId).toArray())
+ .filter((ret) => !ret.original_invoice_id || !targetInvoiceIds.has(ret.original_invoice_id));
+ const shiftExpenses = (await db.expenses.where('shift_id').equals(shiftId).toArray())
+ .filter((exp) => !exp.is_deleted);
+ const shiftVouchers = (await db.financial_vouchers.where('shift_id').equals(shiftId).toArray())
+ .filter((v) => !v.is_reversed);
+ const cashReturns = shiftReturns.reduce((sum, ret) => sum + (ret.refunded_amount || 0), 0);
+ const cashExpenses = shiftExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
+ const debtCollections = shiftVouchers
+ .filter((v) => v.type ==='receipt')
+ .reduce((sum, v) => sum + (v.amount || 0), 0);
+ const supplierPayments = shiftVouchers
+ .filter((v) => v.type ==='payment')
+ .reduce((sum, v) => sum + (v.amount || 0), 0);
+ const recomputedExpected = Math.round(((shift.opening_balance || 0) + cashSales - cashReturns + debtCollections - cashExpenses - supplierPayments) * 100) / 100;
 
  const updatedShift: CashierShift = {
  ...shift,
  total_sales_cash: cashSales,
  total_sales_card: cardSales,
  total_sales_credit: creditSales,
- expected_closing_balance: shift.opening_balance + cashSales,
+ total_returns_cash: cashReturns,
+ total_expenses: cashExpenses,
+ expected_closing_balance: recomputedExpected,
+ difference: shift.actual_closing_balance === null || shift.actual_closing_balance === undefined
+ ? null
+ : Math.round((shift.actual_closing_balance - recomputedExpected) * 100) / 100,
  sync_status:'pending',
  };
  await db.cashier_shifts.put(updatedShift);
