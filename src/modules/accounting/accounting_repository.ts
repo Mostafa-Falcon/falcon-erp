@@ -26,6 +26,8 @@ export const NATIVE_ACCOUNT_CODES = {
 	FIXED_ASSETS: '1210', // أصول ثابتة
 	SUPPLIERS: '2110', // الموردون
 	ACCRUED: '2120', // التزامات مستحقة
+	OWNER_LOANS_PAYABLE: '2210', // قروض مستحقة للغير
+	OWNER_RECEIVABLE: '1131', // مديونية صاحب المنشأة
 	CAPITAL: '3100',
 	RETAINED_EARNINGS: '3200', // أرباح وخسائر مرحلة
 	SALES: '4100',
@@ -105,6 +107,15 @@ export const DEFAULT_CHART_OF_ACCOUNTS: Array<{
 		system_flag: true
 	},
 	{
+		code: '1131',
+		name: 'مديونية صاحب المنشأة',
+		name_en: 'Owner Receivable',
+		parent_code: '1100',
+		type: 'asset',
+		account_type: 'leaf',
+		system_flag: true
+	},
+	{
 		code: '1140',
 		name: 'مخزون السلع',
 		name_en: 'Inventory',
@@ -161,6 +172,15 @@ export const DEFAULT_CHART_OF_ACCOUNTS: Array<{
 		parent_code: '2100',
 		type: 'liability',
 		account_type: 'leaf'
+	},
+	{
+		code: '2210',
+		name: 'قروض مستحقة للغير',
+		name_en: 'Owner / Third-party Loans Payable',
+		parent_code: '2000',
+		type: 'liability',
+		account_type: 'leaf',
+		system_flag: true
 	},
 	{
 		code: '2200',
@@ -273,15 +293,17 @@ export class AccountingRepository {
 	public static async ensureDefaultChartOfAccounts(orgId: string): Promise<Account[]> {
 		return db.transaction('rw', [db.accounts, db.app_settings, db.sync_queue], async () => {
 			const existing = await db.accounts.where('org_id').equals(orgId).toArray();
-			if (existing.length > 0) {
-				return existing;
-			}
-
 			const now = new Date().toISOString();
 			const byCode = new Map<string, string>(); // code -> id
+			for (const acc of existing) {
+				if (acc.code) byCode.set(acc.code, acc.id);
+			}
 			const created: Account[] = [];
 
+			// Idempotent backfill: existing organizations keep their balances
+			// untouched and only receive chart definitions they do not have yet.
 			for (const def of DEFAULT_CHART_OF_ACCOUNTS) {
+				if (byCode.has(def.code)) continue;
 				const id = uuidv4();
 				const parentId = def.parent_code ? (byCode.get(def.parent_code) ?? null) : null;
 				const acc: Account = {
@@ -306,7 +328,7 @@ export class AccountingRepository {
 				await SyncQueueManager.enqueue('accounts', id, 'insert', acc);
 			}
 
-			return created;
+			return [...existing, ...created];
 		});
 	}
 

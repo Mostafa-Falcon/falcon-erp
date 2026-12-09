@@ -69,6 +69,33 @@ export interface FinancialVoucher {
  sync_status?:'synced'|'pending'|'failed';
 }
 
+/**
+ * استلاف من جهة خارجية (مُقرض) أو من صاحب المنشأة.
+ * المبالغ الموجبة دائمًا؛ الاتجاه المحاسبي يُشتق من طرف الدفع/الإيداع.
+ */
+export interface OwnerLoan {
+  id: EntityId;
+  org_id: EntityId;
+  branch_id?: EntityId | null;
+  lender_id: EntityId;
+  loan_number?: string;
+  amount: number;
+  loan_date: ISODateString;
+  /** الخزينة التي استلمت المبلغ أو سُحب منها سحب صاحب المنشأة. */
+  treasury_id?: EntityId | null;
+  /** مُورد دُفع له المبلغ مباشرةً (لا يُضاف للخزينة). */
+  payee_contact_id?: EntityId | null;
+  /** جهة «صاحب المنشأة» التي يُرحّل عليها سحب الدرج. */
+  owner_contact_id?: EntityId | null;
+  owner_withdrawal_amount: number;
+  notes?: string;
+  created_by?: EntityId | null;
+  created_at: ISODateString;
+  updated_at?: ISODateString;
+  is_reversed?: boolean;
+  sync_status?:'synced'|'pending'|'failed';
+}
+
 export type JournalEntryType ='general'|'sales'|'purchases'|'expenses'|'opening'|'payroll'|'voucher'|'adjustment'|'reversal'|'receipt';
 
 export interface JournalEntry {

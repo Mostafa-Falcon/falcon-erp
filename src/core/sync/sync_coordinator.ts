@@ -68,7 +68,8 @@ const TABLE_SYNC_ORDER: Record<string, number> = {
 	digital_wallet_transactions: 54,
 	installment_plans: 55,
 	installment_schedules: 56,
-	guarantors: 57
+	guarantors: 57,
+	owner_loans: 58
 };
 
 /**
@@ -116,16 +117,8 @@ const DELTA_ROUTES: Record<string, DeltaRoute> = {
 			p_delta_balance: (delta.current_balance as number) ?? 0
 		})
 	},
-	cashier_shifts: {
-		rpc: 'falcon_adjust_shift',
-		toArgs: (id, delta) => ({
-			p_shift_id: id,
-			p_delta_total_sales_cash: (delta.total_sales_cash as number) ?? 0,
-			p_delta_total_sales_card: (delta.total_sales_card as number) ?? 0,
-			p_delta_total_sales_credit: (delta.total_sales_credit as number) ?? 0,
-			p_delta_expected_closing_balance: (delta.expected_closing_balance as number) ?? 0
-		})
-	},
+	// cashier_shifts تُزامَن بقيم مطلقة عبر عملية update (العدادات جزء من الصف)،
+	// ولا تحتاج مسار delta: الدelta كانت مكررة وتعتمد على دالة سحابية معطوبة.
 	accounts: {
 		rpc: 'falcon_adjust_account',
 		toArgs: (id, delta) => ({
@@ -432,6 +425,24 @@ const CLOUD_COLUMN_MAP: Record<string, Set<string>> = {
 		'reversed_voucher_id',
 		'created_by',
 		'created_at'
+	]),
+	owner_loans: new Set([
+		'id',
+		'org_id',
+		'branch_id',
+		'lender_id',
+		'loan_number',
+		'amount',
+		'loan_date',
+		'treasury_id',
+		'payee_contact_id',
+		'owner_contact_id',
+		'owner_withdrawal_amount',
+		'notes',
+		'created_by',
+		'created_at',
+		'updated_at',
+		'is_reversed'
 	]),
 	cashier_shifts: new Set([
 		'id',
@@ -1311,6 +1322,11 @@ export class SyncCoordinator {
 			table === 'sales_returns'
 		) {
 			await safeGetAndUpsert('treasuries', payload.treasury_id);
+		} else if (table === 'owner_loans') {
+			await safeGetAndUpsert('contacts', payload.lender_id);
+			await safeGetAndUpsert('treasuries', payload.treasury_id);
+			await safeGetAndUpsert('contacts', payload.payee_contact_id);
+			await safeGetAndUpsert('contacts', payload.owner_contact_id);
 		} else if (table === 'contact_transactions') {
 			await safeGetAndUpsert('contacts', payload.contact_id);
 		} else if (table === 'journal_entry_lines') {
@@ -1326,16 +1342,98 @@ export class SyncCoordinator {
 	}
 
 	/**
+	 * يرفع كل سطور القيد في عملية upsert واحدة. الـ trigger السحابي
+	 * (trg_validate_journal_balance_statement) يتحقق من توازن القيد بعد كل
+	 * statement، لذا إرسال سطر واحد كل مرة يفشل دائمًا ويُسقط السطور.
+	 * تُعلَّم كل عناصر الطابور الخاصة بنفس القيد كمكتملة دفعة واحدة.
+	 */
+	private async syncJournalEntryLines(
+		item: SyncQueueItem,
+		rawPayload: Record<string, unknown>
+	): Promise<boolean> {
+		try {
+			const entryId = String(rawPayload.entry_id || '');
+			if (!entryId) {
+				const msg = 'journal_entry_lines بدون entry_id';
+				console.warn('[Sync]', msg);
+				await SyncQueueManager.markFailed(item.id, msg);
+				return false;
+			}
+
+			await this.ensureParentRefs('journal_entry_lines', rawPayload);
+
+			const localLines = await db.journal_entry_lines
+				.where('entry_id')
+				.equals(entryId)
+				.toArray();
+			if (localLines.length === 0) {
+				const msg = `لا توجد سطور محلية للقيد ${entryId}`;
+				await SyncQueueManager.markFailed(item.id, msg);
+				return false;
+			}
+
+			const payloads = localLines.map((line) =>
+				sanitizePayloadForCloud(
+					'journal_entry_lines',
+					line as unknown as Record<string, unknown>
+				)
+			);
+
+			// statement واحد يحمل كل السطور ← trigger يرى قيدًا متوازنًا.
+			const { error } = await supabase
+				.from('journal_entry_lines')
+				.upsert(payloads, { onConflict: 'id' });
+
+			if (error) {
+				console.warn(
+					`[Sync] Error syncing journal_entry_lines for entry ${entryId}:`,
+					error.message
+				);
+				await SyncQueueManager.markFailed(item.id, error.message);
+				return false;
+			}
+
+			const lineIds = new Set(localLines.map((l) => l.id));
+			const siblings = await db.sync_queue
+				.where('entity_table')
+				.equals('journal_entry_lines')
+				.toArray();
+			for (const sibling of siblings) {
+				if (lineIds.has(sibling.entity_id)) {
+					await SyncQueueManager.markSynced(sibling.id);
+				}
+			}
+			return true;
+		} catch (err: unknown) {
+			const msg = err instanceof Error ? err.message : 'Exception during journal lines sync';
+			console.error('[Sync] Exception syncing journal_entry_lines:', msg);
+			await SyncQueueManager.markFailed(item.id, msg);
+			return false;
+		}
+	}
+
+	/**
 	 * معالجة عنصر مزامنة واحد ودفع التغيير إلى Supabase
 	 */
 	private async processSyncItem(item: SyncQueueItem): Promise<boolean> {
 		try {
+			// قد يكون العنصر قد أُكمل بالفعل كجزء من دفعة سطور قيد محاسبي؛
+			// العناصر المحذوفة من الطابور لا تُعاد معالجتها في نفس الدورة.
+			if (!(await db.sync_queue.get(item.id))) return true;
+
 			await SyncQueueManager.markInFlight(item.id);
 			const rawPayload = JSON.parse(item.payload) as Record<string, unknown>;
 
 			// العدّادات الحساسة تُزامَن بـ DELTA ذرّية على السيرفر (وليس بقيمة مطلقة).
 			if (item.operation === 'delta') {
 				return this.processDeltaOp(item, rawPayload);
+			}
+
+			// سطور القيد لازم تدخل السحابة دفعة واحدة: الـ trigger السحابي
+			// بيفحص توازن القيد بعد كل INSERT statement، فالإرسال سطر-بسطر
+			// بيترفض ويوقف كل السطور (بيانات مفقودة صامتة).
+			if (item.entity_table === 'journal_entry_lines' && item.operation !== 'delete') {
+				return this.syncJournalEntryLines(item, rawPayload);
 			}
 
 			// معالجة خاصة لجدول أنواع المنتجات (تخزينها سحابياً في إعدادات المؤسسة app_settings)

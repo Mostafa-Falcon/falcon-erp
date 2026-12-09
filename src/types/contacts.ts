@@ -4,7 +4,7 @@
 
 import type { EntityId, ISODateString } from'./common';
 
-export type ContactType ='customer'|'supplier'|'both';
+export type ContactType ='customer'|'supplier'|'both'|'lender'|'owner';
 
 export interface Contact {
  id: EntityId;
@@ -30,7 +30,7 @@ export interface ContactTransaction {
  id: EntityId;
  org_id: EntityId;
  contact_id: EntityId;
- reference_type:'sale_invoice'|'sale_return'|'purchase_invoice'|'purchase_return'|'receipt_voucher'|'payment_voucher'|'opening_balance'|'maintenance_ticket'|'installment_plan'|'installment_schedule'|'manual';
+ reference_type:'sale_invoice'|'sale_return'|'purchase_invoice'|'purchase_return'|'receipt_voucher'|'payment_voucher'|'opening_balance'|'maintenance_ticket'|'installment_plan'|'installment_schedule'|'owner_loan'|'owner_draw'|'manual';
  reference_id: EntityId;
  debit: number; // مدين
  credit: number; // دائن

@@ -238,13 +238,11 @@ export class SalesRepository {
 
     await db.transaction('rw', tablesToLock, async () => {
       await db.cashier_shifts.put(updatedShift);
+      // القيم المطلقة للعدادات تُرفع مع الصف نفسه عبر عملية update.
+      // لا نضيف delta مكررة: دالة falcon_adjust_shift السحابية تعتمد على
+      // عمود updated_at غير موجود في cashier_shifts، كما أن الدelta هنا
+      // كانت ستُطبّق فوق القيم المطلقة وتضاعف العدّادات.
       await SyncQueueManager.enqueue('cashier_shifts', shiftId, 'update', updatedShift);
-      await SyncQueueManager.enqueueDelta('cashier_shifts', shiftId, {
-        total_sales_cash: cashSales,
-        total_sales_card: cardSales,
-        total_sales_credit: creditSales,
-        expected_closing_balance: recomputedExpected,
-      }, {});
 
       // Only add to destination treasury if transferring cash to a DIFFERENT treasury upon closing.
       // (Sales invoices already add cash to shift.treasury_id in real-time during POS transactions).

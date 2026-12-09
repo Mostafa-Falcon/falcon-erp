@@ -36,6 +36,7 @@ const PARENT_TABLES: Record<string, string> = {
 	expense_categories: 'updated_at',
 	expenses: 'created_at',
 	financial_vouchers: 'created_at',
+	owner_loans: 'updated_at',
 	accounts: 'updated_at',
 	journal_entries: 'created_at',
 	cashier_shifts: 'opened_at',

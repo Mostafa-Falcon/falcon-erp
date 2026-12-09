@@ -71,8 +71,7 @@ begin
            + case when p_delta_expected_closing_balance <> 0
                 then p_delta_expected_closing_balance
                 else v_cash end
-         , 2),
-         updated_at = now()
+         , 2)
    where id = p_shift_id;
 
   return jsonb_build_object('ok', true, 'total_sales_cash', v_cash);

@@ -89,9 +89,10 @@ class NetworkListener {
  const timeoutId = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 
  try {
- // REST root without auth: PostgREST answers 4xx - which is still a
- // successful HTTP round-trip, i.e. the network path to the cloud works.
- const response = await fetch(`${supabaseUrl}/rest/v1/`, {
+ // جدول حقيقي بصلاحية anon: استجابة 2xx تعني أن الشبكة والـ API شغّالين.
+ // استخدام جذر REST كان يُنتج 401 متعمّدة ("Secret API key required")
+ // تُزعج الـ Console دون أن تفيد في شيء.
+ const response = await fetch(`${supabaseUrl}/rest/v1/accounts?select=id&limit=1`, {
  method:'GET',
  cache:'no-store',
  headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,

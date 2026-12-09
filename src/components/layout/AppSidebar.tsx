@@ -286,6 +286,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
                 { label: 'دفتر الأستاذ', href: '/accounts/ledger', icon: <BookOpen className="w-4 h-4" /> },
                 { label: 'الخزائن والبنوك', href: '/accounts/treasuries', icon: <Landmark className="w-4 h-4" /> },
                 { label: 'سندات القبض والصرف', href: '/accounts/vouchers', icon: <CreditCard className="w-4 h-4" /> },
+                { label: 'استلافات من الغير', href: '/accounts/owner-loans', icon: <HandCoins className="w-4 h-4" /> },
                 { label: 'المصروفات', href: '/accounts/expenses', icon: <Wallet className="w-4 h-4" /> },
             ],
         },

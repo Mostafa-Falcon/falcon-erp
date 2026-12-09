@@ -22,6 +22,7 @@ import type {
  ExpenseCategory,
  Expense,
  FinancialVoucher,
+ OwnerLoan,
  CashierShift,
  SalesInvoice,
  SalesInvoiceItem,
@@ -86,6 +87,7 @@ export class FalconAppDatabase extends Dexie {
  expense_categories!: Table<ExpenseCategory, string>;
  expenses!: Table<Expense, string>;
  financial_vouchers!: Table<FinancialVoucher, string>;
+ owner_loans!: Table<OwnerLoan, string>;
  
  cashier_shifts!: Table<CashierShift, string>;
  sales_invoices!: Table<SalesInvoice, string>;
@@ -288,6 +290,11 @@ export class FalconAppDatabase extends Dexie {
  this.version(16).stores({
  restaurant_tables: 'id, org_id, branch_id, table_number, section_name, status, sync_status',
  order_modifiers: 'id, org_id, category, type, is_active, sync_status',
+ });
+
+ // Incremental upgrade: adds owner/third-party loans (استلافات من الغير).
+ this.version(17).stores({
+ owner_loans: 'id, org_id, branch_id, lender_id, treasury_id, payee_contact_id, owner_contact_id, loan_date, loan_number, is_reversed, sync_status',
  });
  }
 }

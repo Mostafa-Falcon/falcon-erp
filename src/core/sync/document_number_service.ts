@@ -38,6 +38,7 @@ const PAD_BY_DOC: Record<string, number> = {
 	journal_entry: 4,
 	cashier_shift: 4,
 	voucher: 6,
+	owner_loan: 6,
 	stocktake: 6,
 	stock_transfer: 6,
 	product_sku: 6
@@ -51,6 +52,7 @@ const PREFIX_BY_DOC: Record<string, (orgId: string, branchId: string) => string>
 	journal_entry: () => `ENTR-${new Date().getFullYear()}`,
 	cashier_shift: () => 'SH',
 	voucher: () => 'PAY',
+	owner_loan: () => 'OWN',
 	stocktake: () => 'STK',
 	stock_transfer: () => 'TRF',
 	product_sku: () => 'SKU'
@@ -171,6 +173,13 @@ async function getMaxOfflineSeqFromDexie(docType: DocType, dev: string): Promise
 					.filter((row) => typeof row.voucher_no === 'string' && row.voucher_no.includes(prefixDev))
 					.toArray();
 				numbers = rows.map((r) => r.voucher_no);
+				break;
+			}
+			case 'owner_loan': {
+				const rows = await db.owner_loans
+					.filter((row) => typeof row.loan_number === 'string' && row.loan_number.includes(prefixDev))
+					.toArray();
+				numbers = rows.map((r) => r.loan_number || '');
 				break;
 			}
 			case 'stocktake': {
@@ -310,6 +319,11 @@ export class DocumentNumberService {
 
 	public static async nextVoucherNumber(orgId: string, branchId: string): Promise<string> {
 		return (await mint(orgId, branchId, 'voucher')).number;
+	}
+
+	/** رقم استلاف جديد (مؤقت offline ويُعاد ترقيمه على السيرفر عند الاتصال). */
+	public static async nextOwnerLoanNumber(orgId: string, branchId: string): Promise<string> {
+		return (await mint(orgId, branchId, 'owner_loan')).number;
 	}
 
 	public static async nextStocktakeNumber(orgId: string, branchId: string): Promise<string> {
