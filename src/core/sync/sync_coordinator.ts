@@ -4,6 +4,7 @@ import { supabase, isSupabaseConfigured } from '@/core/supabase/supabase_client'
 import { networkListener } from './network_listener';
 import { SyncQueueManager } from './sync_queue_manager';
 import { PullSyncService } from './pull_sync_service';
+import { syncTelemetry } from './sync_telemetry';
 import { AuthRepository } from '@/modules/auth/auth_repository';
 import type { SyncQueueItem } from '@/types';
 
@@ -1153,6 +1154,8 @@ export function unpackCloudProduct(cloudProduct: Record<string, unknown>): Recor
 export class SyncCoordinator {
 	private static instance: SyncCoordinator;
 	private isSyncing = false;
+	private pendingResync = false;
+	private pendingSkipPull = true;
 
 	private constructor() {
 		// AppShell owns the periodic pull/push cycle. On reconnect it calls
@@ -1177,6 +1180,11 @@ export class SyncCoordinator {
 	public async triggerSync(options: { skipPull?: boolean } = {}): Promise<{ success: boolean; pushed: number; error?: string }> {
 		return Dexie.ignoreTransaction(async () => {
 			if (this.isSyncing) {
+				this.pendingResync = true;
+				if (!options.skipPull) {
+					this.pendingSkipPull = false;
+				}
+				syncTelemetry.record('sync_lock_skips', 1);
 				return { success: false, pushed: 0, error: 'Sync already in progress' };
 			}
 
@@ -1185,11 +1193,14 @@ export class SyncCoordinator {
 			}
 
 			this.isSyncing = true;
+			const stopPushTimer = syncTelemetry.startTimer();
 			let pushedCount = 0;
+			let activeOrgId: string | undefined;
 
 			try {
 				// Ensure Realtime Listener is active for the user's organization
 				const currentAuthUser = AuthRepository.getCurrentUser();
+				activeOrgId = currentAuthUser?.org_id;
 				if (currentAuthUser?.org_id) {
 					import('./realtime_sync_listener')
 						.then(({ realtimeSyncListener }) => {
@@ -1202,27 +1213,38 @@ export class SyncCoordinator {
 					}
 				}
 
-				// جلب العناصر المعلقة
-				const pendingItems = await SyncQueueManager.getPendingItems(50);
-				if (pendingItems.length === 0) {
-					return { success: true, pushed: 0 };
-				}
+				const ensuredParents = new Set<string>();
+				const processedBatchIds = new Set<string>();
+				const MAX_DRAIN_BATCHES = 20;
 
-				// ترتيب العمليات حسب الأسبقية والعلاقات الأبوية
-				pendingItems.sort((a, b) => {
-					const orderA = TABLE_SYNC_ORDER[a.entity_table] ?? 50;
-					const orderB = TABLE_SYNC_ORDER[b.entity_table] ?? 50;
-					return orderA - orderB;
-				});
+				for (let batchIdx = 0; batchIdx < MAX_DRAIN_BATCHES; batchIdx++) {
+					await SyncQueueManager.getPendingCount();
+					const pendingItems = await SyncQueueManager.getPendingItems(50);
+					const actionable = pendingItems.filter((it) => !processedBatchIds.has(it.id));
+					if (actionable.length === 0) {
+						break;
+					}
 
-				for (const item of pendingItems) {
-					const success = await this.processSyncItem(item);
-					if (success) {
-						pushedCount++;
-					} else {
-						// لا نتوقف عن عنصر فاشل فردي (منع حجب الطابور)، نكمّل بقية العناصر
-						// ويُعاد محاولة الفاشل في الدورات القادمة حتى حد retry_count الأقصى.
-						continue;
+					// ترتيب العمليات حسب الأسبقية والعلاقات الأبوية
+					actionable.sort((a, b) => {
+						const orderA = TABLE_SYNC_ORDER[a.entity_table] ?? 50;
+						const orderB = TABLE_SYNC_ORDER[b.entity_table] ?? 50;
+						return orderA - orderB;
+					});
+
+					let batchPushed = 0;
+					for (const item of actionable) {
+						processedBatchIds.add(item.id);
+						const success = await this.processSyncItem(item, ensuredParents);
+						if (success) {
+							pushedCount++;
+							batchPushed++;
+						}
+					}
+
+					// إذا لم يُدفع أي عنصر في هذه الدفعة أو كان الطابور أصغر من الحد، نتوقف.
+					if (batchPushed === 0 || pendingItems.length < 50) {
+						break;
 					}
 				}
 
@@ -1231,7 +1253,16 @@ export class SyncCoordinator {
 				const msg = err instanceof Error ? err.message : 'Unknown sync error';
 				return { success: false, pushed: pushedCount, error: msg };
 			} finally {
+				syncTelemetry.record('push_duration', stopPushTimer(), undefined, activeOrgId);
 				this.isSyncing = false;
+				if (this.pendingResync) {
+					const rerunSkipPull = this.pendingSkipPull;
+					this.pendingResync = false;
+					this.pendingSkipPull = true;
+					setTimeout(() => {
+						void this.triggerSync({ skipPull: rerunSkipPull });
+					}, 0);
+				}
 			}
 		});
 	}
@@ -1239,7 +1270,11 @@ export class SyncCoordinator {
 	/**
 	 * التأكد من وجود السجلات الأبوية في السحابة قبل رفع السجلات التابعة
 	 */
-	private async ensureParentRefs(table: string, payload: Record<string, unknown>): Promise<void> {
+	private async ensureParentRefs(
+		table: string,
+		payload: Record<string, unknown>,
+		ensuredParents?: Set<string>
+	): Promise<void> {
 		const safeGetAndUpsert = async (parentTable: string, parentId: unknown): Promise<void> => {
 			if (
 				!parentId ||
@@ -1248,6 +1283,10 @@ export class SyncCoordinator {
 				parentId === 'all' ||
 				parentId === 'null'
 			) {
+				return;
+			}
+			const cacheKey = `${parentTable}:${parentId}`;
+			if (ensuredParents?.has(cacheKey)) {
 				return;
 			}
 			try {
@@ -1262,6 +1301,8 @@ export class SyncCoordinator {
 				const { error } = await supabase.from(parentTable).upsert(clean, { onConflict: 'id' });
 				if (error) {
 					console.warn(`[Sync] Parent ensure failed ${parentTable}(${parentId}):`, error.message);
+				} else {
+					ensuredParents?.add(cacheKey);
 				}
 			} catch (e) {
 				console.warn(`[Sync] Parent lookup notice ${parentTable}(${parentId}):`, e);
@@ -1349,7 +1390,8 @@ export class SyncCoordinator {
 	 */
 	private async syncJournalEntryLines(
 		item: SyncQueueItem,
-		rawPayload: Record<string, unknown>
+		rawPayload: Record<string, unknown>,
+		ensuredParents?: Set<string>
 	): Promise<boolean> {
 		try {
 			const entryId = String(rawPayload.entry_id || '');
@@ -1360,7 +1402,7 @@ export class SyncCoordinator {
 				return false;
 			}
 
-			await this.ensureParentRefs('journal_entry_lines', rawPayload);
+			await this.ensureParentRefs('journal_entry_lines', rawPayload, ensuredParents);
 
 			const localLines = await db.journal_entry_lines
 				.where('entry_id')
@@ -1415,14 +1457,45 @@ export class SyncCoordinator {
 	/**
 	 * معالجة عنصر مزامنة واحد ودفع التغيير إلى Supabase
 	 */
-	private async processSyncItem(item: SyncQueueItem): Promise<boolean> {
+	private async processSyncItem(
+		item: SyncQueueItem,
+		ensuredParents?: Set<string>
+	): Promise<boolean> {
 		try {
 			// قد يكون العنصر قد أُكمل بالفعل كجزء من دفعة سطور قيد محاسبي؛
-			// العناصر المحذوفة من الطابور لا تُعاد معالجتها في نفس الدورة.
-			if (!(await db.sync_queue.get(item.id))) return true;
+			// أو حُسم كتعارض حذف بعد إنشاء Snapshot قائمة الانتظار.
+			const currentQueueItem = await db.sync_queue.get(item.id);
+			if (!currentQueueItem) return true;
+			if (currentQueueItem.status === 'failed' || currentQueueItem.last_error === 'cloud_delete_conflict') {
+				return false;
+			}
 
 			await SyncQueueManager.markInFlight(item.id);
-			const rawPayload = JSON.parse(item.payload) as Record<string, unknown>;
+			const claimedQueueItem = await db.sync_queue.get(item.id);
+			if (
+				!claimedQueueItem ||
+				claimedQueueItem.status === 'failed' ||
+				claimedQueueItem.last_error === 'cloud_delete_conflict'
+			) {
+				if (
+					claimedQueueItem?.last_error === 'cloud_delete_conflict' &&
+					claimedQueueItem.status !== 'failed'
+				) {
+					await SyncQueueManager.markRejected(item.id, 'cloud_delete_conflict');
+				}
+				return false;
+			}
+			const rawPayload = JSON.parse(claimedQueueItem.payload) as Record<string, unknown>;
+
+			// سجل حُذف سحابيًا أثناء وجود تعديل محلي عليه: لا نعيد إنشاؤه
+			// بالدفع العادي — التعارض يحتاج قرارًا صريحًا من المستخدم.
+			if (rawPayload.last_error === 'cloud_delete_conflict') {
+				await SyncQueueManager.markRejected(
+					item.id,
+					'cloud_delete_conflict — يتطلب حسم تعارض يدوي'
+				);
+				return false;
+			}
 
 			// العدّادات الحساسة تُزامَن بـ DELTA ذرّية على السيرفر (وليس بقيمة مطلقة).
 			if (item.operation === 'delta') {
@@ -1433,7 +1506,7 @@ export class SyncCoordinator {
 			// بيفحص توازن القيد بعد كل INSERT statement، فالإرسال سطر-بسطر
 			// بيترفض ويوقف كل السطور (بيانات مفقودة صامتة).
 			if (item.entity_table === 'journal_entry_lines' && item.operation !== 'delete') {
-				return this.syncJournalEntryLines(item, rawPayload);
+				return this.syncJournalEntryLines(item, rawPayload, ensuredParents);
 			}
 
 			// معالجة خاصة لجدول أنواع المنتجات (تخزينها سحابياً في إعدادات المؤسسة app_settings)
@@ -1473,7 +1546,7 @@ export class SyncCoordinator {
 			}
 
 			// التحقق من وجود السجلات الأبوية أولاً (علاقات Foreign Keys)
-			await this.ensureParentRefs(item.entity_table, rawPayload);
+			await this.ensureParentRefs(item.entity_table, rawPayload, ensuredParents);
 
 			// تنقية البيانات لتطابق جداول Supabase 100%
 			const payload = sanitizePayloadForCloud(item.entity_table, rawPayload);

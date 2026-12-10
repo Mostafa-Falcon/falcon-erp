@@ -11,6 +11,7 @@ import { PageContainer, PageHeader } from './PageContainer';
 import { realtimeSyncListener } from '@/core/sync/realtime_sync_listener';
 import { syncCoordinator } from '@/core/sync/sync_coordinator';
 import { PullSyncService } from '@/core/sync/pull_sync_service';
+import { createReconcileController } from '@/core/sync/reconcile_controller';
 import { notifyCloudDataChanged } from '@/core/sync/sync_events';
 import { networkListener } from '@/core/sync/network_listener';
 import { restoreOrgTransportToken } from '@/core/supabase/supabase_client';
@@ -27,8 +28,6 @@ interface AppShellProps {
     hideHeaderBanner?: boolean;
     defaultSidebarCollapsed?: boolean;
 }
-
-const emptySubscribe = () => () => { };
 
 const subscribeTheme = (callback: () => void) => {
     window.addEventListener('storage', callback);
@@ -116,18 +115,29 @@ export const AppShell: React.FC<AppShellProps> = ({
         const orgId = currentUser.org_id;
 
         let reconcileInterval: ReturnType<typeof setInterval> | null = null;
+        let skipFirstNetworkCallback = true;
+        let disposed = false;
 
-        // سحب أولاً (تحديث الحالة من السحابة) ثم دفع العمليات المعلقة
-        const reconcile = async () => {
-            await PullSyncService.pullAll(orgId).catch(console.warn);
-            // Pull already done above — push only, so each cycle makes one full pull.
-            await syncCoordinator.triggerSync({ skipPull: true }).catch(console.error);
-            notifyCloudDataChanged();
-        };
+        // سحب أولاً (تحديث الحالة من السحابة) ثم دفع العمليات المعلقة.
+        // الطلبات التي تصل أثناء دورة نشطة تُجدول لدورة لاحقة بدل إسقاطها.
+        const controller = createReconcileController({
+            pullAll: () => PullSyncService.pullAll(orgId),
+            pushAll: () => syncCoordinator.triggerSync({ skipPull: true }),
+            onNotify: notifyCloudDataChanged,
+            onPullError: (pullError) => {
+                // لا ندفع تغييرات قديمة إذا فشل Pull؛ نترك الطابور للمحاولة التالية.
+                console.warn('[AppShell] Pull incomplete; push deferred:', pullError);
+            },
+            onPushError: (pushError) => {
+                console.error(pushError);
+            }
+        });
+        const reconcile = () => controller.reconcile();
 
         ensureCleanLookupState().catch(console.warn);
         restoreOrgTransportToken()
             .then(() => {
+                if (disposed) return;
                 realtimeSyncListener.start(orgId);
                 return reconcile();
             })
@@ -135,20 +145,28 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         // عند عودة الاتصال: سحب ما فات ثم دفع
         const unsubscribeNetwork = networkListener.subscribe((isOnline) => {
-            if (isOnline) {
-                reconcile();
+            // subscribe() يستدعي المشترك فور التسجيل — نتجاهل أول استدعاء لأن
+            // restoreOrgTransportToken يستدعي reconcile() بالفعل عند البدء.
+            if (skipFirstNetworkCallback) {
+                skipFirstNetworkCallback = false;
+                return;
+            }
+            if (isOnline && !disposed) {
+                void reconcile();
             }
         });
 
-        // دورة أمان احتياطية كل 20 ثانية لتقارب الحالة بين الأجهزة
-        // (الـ realtime مسؤول عن اللحظية؛ هذه الدورة تضمن التقارب حتى لو تأخر الحدث)
+        // دورة أمان احتياطية متباعدة (Realtime مسؤول عن اللحظية) — سحب كل
+        // 5 دقائق بدل 20 ثانية لتقليل ضغط الشبكة وIndexedDB وتهنيج الجهاز.
         reconcileInterval = setInterval(() => {
-            if (networkListener.getStatus()) {
-                reconcile();
+            if (!disposed && networkListener.getStatus()) {
+                void reconcile();
             }
-        }, 20000);
+        }, 300000);
 
         return () => {
+            disposed = true;
+            controller.dispose();
             realtimeSyncListener.stop();
             unsubscribeNetwork();
             if (reconcileInterval) {

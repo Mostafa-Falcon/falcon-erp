@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useState } from 'react';
 import { Suspense } from 'react';
@@ -216,7 +216,7 @@ function ArchiveContent() {
  </AlertDialogTitle>
  <AlertDialogDescription className="text-xs font-bold text-slate-600 dark:text-slate-400 pt-2 space-y-3">
  <div>
- هل أنت متأكد من رغبتك في حذف الصنف <strong className="text-slate-900 dark:text-white">"{productToDelete?.name}"</strong> نهائياً؟
+ هل أنت متأكد من رغبتك في حذف الصنف <strong className="text-slate-900 dark:text-white">&quot;{productToDelete?.name}&quot;</strong> نهائياً؟
  </div>
  <div className="bg-rose-50 dark:bg-rose-950/40 p-3 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 flex items-start gap-2">
  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />

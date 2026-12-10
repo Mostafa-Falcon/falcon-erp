@@ -5,6 +5,7 @@ import { SalesRepository } from'@/modules/sales/sales_repository';
 import { ContactsRepository } from'@/modules/contacts/contacts_repository';
 import { TreasuryRepository } from'@/modules/treasury/treasury_repository';
 import { ScaleManager, ScaleConfig, DEFAULT_SCALE_CONFIG } from'@/lib/scale_manager';
+import { CLOUD_DATA_CHANGED_EVENT } from'@/core/sync/sync_events';
 import type {
   Organization,
  Warehouse,
@@ -123,12 +124,19 @@ export function usePosData() {
  if (kgUnit) umap[kgUnit.id] = kgUnit;
  if (gramUnit) umap[gramUnit.id] = gramUnit;
 
+ const pUnitsByProduct = new Map<string, typeof pUnits>();
+ for (const pu of pUnits) {
+ const arr = pUnitsByProduct.get(pu.product_id);
+ if (arr) arr.push(pu);
+ else pUnitsByProduct.set(pu.product_id, [pu]);
+ }
+
  const opts: Record<string, UnitOption[]> = {};
  for (const p of prods) {
  const list: UnitOption[] = [
  { unitId: p.base_unit_id, factor: 1, price: p.sale_price },
  ];
- for (const pu of pUnits.filter((x) => x.product_id === p.id)) {
+ for (const pu of pUnitsByProduct.get(p.id) || []) {
  const basePrice = pu.sale_price ?? p.sale_price;
  list.push({
  unitId: pu.unit_id,
@@ -208,8 +216,16 @@ export function usePosData() {
         setBranchName(currentBranch.name);
       }
 
-      if (whs.length > 0) setWarehouseId(whs[0].id);
-      if (activeTreasuries.length > 0) setTreasuryId(activeTreasuries.find((t) => t.is_default)?.id || activeTreasuries[0].id);
+      if (whs.length > 0) {
+        setWarehouseId((prev) => (prev && whs.some((w) => w.id === prev) ? prev : whs[0].id));
+      }
+      if (activeTreasuries.length > 0) {
+        setTreasuryId((prev) =>
+          prev && activeTreasuries.some((t) => t.id === prev)
+            ? prev
+            : activeTreasuries.find((t) => t.is_default)?.id || activeTreasuries[0].id
+        );
+      }
 
       const activeWhIds = new Set(whs.map((w) => w.id));
       const stockMap: Record<string, number> = {};
@@ -267,22 +283,26 @@ export function usePosData() {
     if (!orgId) return;
 
     // Listen for local cloud data change events (opening stock, new product, pull reconcile)
-    const { CLOUD_DATA_CHANGED_EVENT } = require('@/core/sync/sync_events');
+    let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onCloudDataChanged = () => {
+      if (disposed) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        loadData();
+        timer = null;
+        if (!disposed) void loadData();
       }, 200);
     };
 
     window.addEventListener(CLOUD_DATA_CHANGED_EVENT, onCloudDataChanged);
 
     import('@/core/sync/realtime_sync_listener').then(({ realtimeSyncListener }) => {
-      realtimeSyncListener.start(orgId);
+      if (!disposed) realtimeSyncListener.start(orgId);
     }).catch(() => {});
 
     return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
       window.removeEventListener(CLOUD_DATA_CHANGED_EVENT, onCloudDataChanged);
     };
   }, [orgId, branchId]);

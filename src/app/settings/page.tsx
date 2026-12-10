@@ -11,6 +11,10 @@ import { SettingsRepository } from'@/modules/settings/settings_repository';
 import { toast } from'sonner';
 import { db } from'@/core/db/app_database';
 import { AuthRepository } from'@/modules/auth/auth_repository';
+import { syncTelemetry } from'@/core/sync/sync_telemetry';
+import { SyncQueueManager } from'@/core/sync/sync_queue_manager';
+import { syncCoordinator } from'@/core/sync/sync_coordinator';
+import type { SyncQueueItem } from'@/types';
 import {
  Save,
  Building2,
@@ -36,7 +40,9 @@ import {
  UserPlus,
  Info,
  Sparkles,
- Crown
+ Crown,
+ Activity,
+ Download
 } from'lucide-react';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from'@/components/ui/select';
@@ -58,6 +64,9 @@ export default function SettingsPage() {
  const [isResetting, setIsResetting] = useState(false);
  const [isPeriodResetOpen, setIsPeriodResetOpen] = useState(false);
  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+ const [telemetrySummary, setTelemetrySummary] = useState(() => syncTelemetry.getSummary());
+ const [failedQueueItems, setFailedQueueItems] = useState<SyncQueueItem[]>([]);
+ const [resolvingQueueId, setResolvingQueueId] = useState<string | null>(null);
 
  // Identity & Subscription state
  const [nameAr, setNameAr] = useState('');
@@ -102,10 +111,12 @@ export default function SettingsPage() {
  const fetchSettings = async () => {
  try {
  setIsLoading(true);
- const [orgRec, appSettings] = await Promise.all([
+ const [orgRec, appSettings, failedItems] = await Promise.all([
  SettingsRepository.getOrganization(orgId),
- SettingsRepository.getAppSettings(orgId)
+ SettingsRepository.getAppSettings(orgId),
+ SyncQueueManager.getFailedItems(50)
  ]);
+ setFailedQueueItems(failedItems);
 
  if (orgRec) {
  setNameAr(orgRec.name ||'');
@@ -261,6 +272,68 @@ export default function SettingsPage() {
  setDarkMode(checked);
  localStorage.setItem('falcon_theme', checked ?'dark':'light');
  window.dispatchEvent(new Event('falcon_theme_change'));
+ };
+
+ const handleExportTelemetry = () => {
+ try {
+  const json = syncTelemetry.exportJson();
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  a.href = url;
+  a.download = `falcon-sync-telemetry-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  setTelemetrySummary(syncTelemetry.getSummary());
+  toast.success('تم تصدير ملف تشخيص المزامنة محلياً');
+ } catch (err) {
+  console.error('Error exporting telemetry:', err);
+  toast.error('تعذر تصدير ملف التشخيص');
+ }
+ };
+
+ const handleRefreshDiagnostics = async () => {
+ setTelemetrySummary(syncTelemetry.getSummary());
+ const failed = await SyncQueueManager.getFailedItems(50);
+ setFailedQueueItems(failed);
+ };
+
+ const handleAcceptCloudDelete = async (queueId: string) => {
+ try {
+  setResolvingQueueId(queueId);
+  await SyncQueueManager.resolveDeleteConflictAcceptCloud(queueId);
+  await handleRefreshDiagnostics();
+  toast.success('تم اعتماد الحذف السحابي وإزالة السجل المعلّق');
+ } catch (err) {
+  console.error('Error accepting cloud delete:', err);
+  toast.error('تعذر حسم التعارض');
+ } finally {
+  setResolvingQueueId(null);
+ }
+ };
+
+ const handleKeepLocalConflict = async (queueId: string) => {
+ try {
+  setResolvingQueueId(queueId);
+  await SyncQueueManager.resolveDeleteConflictKeepLocal(queueId);
+  await syncCoordinator.triggerSync({ skipPull: true }).catch(() => {});
+  await handleRefreshDiagnostics();
+  toast.success('تمت إعادة جدولة السجل للرفع إلى السحابة');
+ } catch (err) {
+  console.error('Error keeping local conflict:', err);
+  toast.error('تعذر إعادة جدولة السجل');
+ } finally {
+  setResolvingQueueId(null);
+ }
+ };
+
+ const handleClearTelemetry = () => {
+ syncTelemetry.clear();
+ setTelemetrySummary(syncTelemetry.getSummary());
+ toast.success('تم مسح سجل تشخيص المزامنة');
  };
 
  // Advanced Operations: Clear all transactional and stock history
@@ -974,6 +1047,132 @@ export default function SettingsPage() {
             </div>
           )}
  </div>
+ </div>
+
+ {/* Card 4: Local Sync Diagnostics & Telemetry */}
+ <div className="bg-surface rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4 transition-colors">
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-3">
+   <div className="flex items-center gap-2.5">
+    <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+     <Activity className="w-4 h-4" />
+    </div>
+    <div>
+     <h3 className="text-xs font-black text-slate-900 dark:text-white">تشخيص وأداء المزامنة (محلي)</h3>
+     <p className="text-3xs font-semibold text-slate-400 mt-0.5">
+      مؤشرات زمنية محلية فقط لمتابعة أداء السحب والدفع والـ IndexedDB — لا يتم إرسال أي بيانات للسحابة ولا تُسجل أسماء عملاء أو مبالغ.
+     </p>
+    </div>
+   </div>
+   <div className="flex items-center gap-2 shrink-0">
+    <Button
+     type="button"
+     variant="outline"
+     onClick={() => void handleRefreshDiagnostics()}
+     className="h-8 px-3 text-2xs font-bold rounded-lg cursor-pointer"
+    >
+     تحديث
+    </Button>
+    <Button
+     type="button"
+     onClick={handleExportTelemetry}
+     className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-2xs font-black rounded-lg flex items-center gap-1.5 cursor-pointer"
+    >
+     <Download className="w-3.5 h-3.5" />
+     تصدير تشخيص المزامنة
+    </Button>
+    <Button
+     type="button"
+     variant="outline"
+     onClick={handleClearTelemetry}
+     className="h-8 px-3 text-2xs font-bold text-red-600 border-red-200 hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer"
+    >
+     مسح
+    </Button>
+   </div>
+  </div>
+
+  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+    <span className="text-3xs font-bold text-slate-400 block">نوافذ القياس</span>
+    <span className="text-xs font-black text-slate-900 dark:text-white">{telemetrySummary.windowCount} / 50</span>
+   </div>
+   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+    <span className="text-3xs font-bold text-slate-400 block">آخر زمن Pull</span>
+    <span className="text-xs font-black text-slate-900 dark:text-white">
+     {telemetrySummary.lastPullMs !== null ? `${telemetrySummary.lastPullMs} ms` : '—'}
+    </span>
+   </div>
+   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+    <span className="text-3xs font-bold text-slate-400 block">دورات Pull</span>
+    <span className="text-xs font-black text-slate-900 dark:text-white">{telemetrySummary.totalPulls}</span>
+   </div>
+   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+    <span className="text-3xs font-bold text-slate-400 block">أخطاء Pull</span>
+    <span className="text-xs font-black text-slate-900 dark:text-white">{telemetrySummary.totalPullErrors}</span>
+   </div>
+   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+    <span className="text-3xs font-bold text-slate-400 block">أحداث Realtime</span>
+    <span className="text-xs font-black text-slate-900 dark:text-white">{telemetrySummary.totalRealtimeEvents}</span>
+   </div>
+   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+    <span className="text-3xs font-bold text-slate-400 block">طابور معلق</span>
+    <span className="text-xs font-black text-slate-900 dark:text-white">
+     {telemetrySummary.latestQueuePending !== null ? telemetrySummary.latestQueuePending : '—'}
+    </span>
+   </div>
+  </div>
+
+  {failedQueueItems.length > 0 && (
+   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+    <div className="flex items-center justify-between">
+     <span className="text-2xs font-black text-amber-700 dark:text-amber-400">
+      عمليات متعارضة أو فاشلة في طابور المزامنة ({failedQueueItems.length})
+     </span>
+    </div>
+    <div className="space-y-2 max-h-56 overflow-y-auto">
+     {failedQueueItems.map((item) => {
+      const isConflict = item.last_error === 'cloud_delete_conflict';
+      const busy = resolvingQueueId === item.id;
+      return (
+       <div
+        key={item.id}
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40"
+       >
+        <div className="min-w-0">
+         <div className="text-2xs font-black text-slate-900 dark:text-white font-mono truncate">
+          {item.entity_table} / {item.entity_id}
+         </div>
+         <div className="text-3xs font-semibold text-amber-700 dark:text-amber-400 truncate">
+          {isConflict ? 'تعارض حذف سحابي: السجل حُذف من جهاز آخر مع وجود تعديل محلي' : item.last_error || 'فشل غير محدد'}
+         </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+         {isConflict && (
+          <Button
+           type="button"
+           variant="outline"
+           disabled={busy}
+           onClick={() => void handleAcceptCloudDelete(item.id)}
+           className="h-7 px-2.5 text-3xs font-bold text-rose-600 border-rose-200 hover:bg-rose-50 rounded-lg cursor-pointer"
+          >
+           اعتماد الحذف
+          </Button>
+         )}
+         <Button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleKeepLocalConflict(item.id)}
+          className="h-7 px-2.5 text-3xs font-black bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg cursor-pointer"
+         >
+          {isConflict ? 'الاحتفاظ وإعادة الرفع' : 'إعادة المحاولة'}
+         </Button>
+        </div>
+       </div>
+      );
+     })}
+    </div>
+   </div>
+  )}
  </div>
 
  </div>

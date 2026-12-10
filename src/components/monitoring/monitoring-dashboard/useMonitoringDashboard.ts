@@ -1,6 +1,7 @@
-﻿import { safeLower } from '@/lib/format';
-import { useState, useEffect, useMemo, useCallback } from'react';
-import { useSessionStore } from'@/core/state/useSessionStore';
+import { safeLower } from '@/lib/format';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSessionStore } from '@/core/state/useSessionStore';
+import { CLOUD_DATA_CHANGED_EVENT } from '@/core/sync/sync_events';
 import type {
  KpiData,
  StockAlertItem,
@@ -76,7 +77,7 @@ export function useMonitoringDashboard() {
  const { db } = await import('@/core/db/app_database');
 
  // 1. Fetch Real Invoices, Returns, Expenses, Treasuries, and Sales Items
- const [allSalesRaw, allPurchasesRaw, allSalesReturns, allPurchReturns, allExpenses, allTreasuries, allSalesItems] = await Promise.all([
+ const [allSalesRaw, allPurchasesRaw, allSalesReturnsRaw, allPurchReturnsRaw, allExpensesRaw, allTreasuriesRaw, allSalesItemsRaw] = await Promise.all([
  db.sales_invoices.where('org_id').equals(orgId).toArray(),
  db.purchase_invoices.where('org_id').equals(orgId).toArray(),
  db.sales_returns.where('org_id').equals(orgId).toArray(),
@@ -86,9 +87,16 @@ export function useMonitoringDashboard() {
  db.sales_invoice_items.toArray(),
  ]);
 
- // Exclude cancelled / non-completed invoices for accurate financial reporting
- const allSales = allSalesRaw.filter((s) => s.status === 'completed');
- const allPurchases = allPurchasesRaw.filter((p) => p.status === 'completed');
+ // Exclude cancelled, non-completed, and soft-deleted records for accurate financial reporting
+ const isNotDeleted = (row: unknown): boolean => !(row as { is_deleted?: boolean | null }).is_deleted;
+ const allSales = allSalesRaw.filter((s) => s.status === 'completed' && !s.is_deleted);
+ const allPurchases = allPurchasesRaw.filter((p) => p.status === 'completed' && !p.is_deleted);
+ const allSalesReturns = allSalesReturnsRaw.filter(isNotDeleted);
+ const allPurchReturns = allPurchReturnsRaw.filter(isNotDeleted);
+ const allExpenses = allExpensesRaw.filter((e) => !e.is_deleted);
+ const allTreasuries = allTreasuriesRaw.filter(isNotDeleted);
+ const allOrgSaleIds = new Set(allSales.map((s) => s.id));
+ const allSalesItems = allSalesItemsRaw.filter((item) => isNotDeleted(item) && allOrgSaleIds.has(item.invoice_id));
 
  // Filter by Date Range
  const filteredSales = allSales.filter((s) => checkDateMatch(s.invoice_date || s.created_at));
@@ -141,11 +149,16 @@ export function useMonitoringDashboard() {
  });
 
  // 4. Real Products & Stock Shortages
- const [products, stockLevels, appSettings] = await Promise.all([
+ const [productsRaw, stockLevelsRaw, appSettings] = await Promise.all([
    db.products.where('org_id').equals(orgId).toArray(),
    db.stock_levels.toArray(),
    db.app_settings.where('org_id').equals(orgId).toArray(),
  ]);
+ const products = productsRaw.filter(isNotDeleted);
+ const validProductIds = new Set(products.map((p) => p.id));
+ const stockLevels = stockLevelsRaw.filter(
+   (sl) => isNotDeleted(sl) && ((!sl.org_id && validProductIds.has(sl.product_id)) || sl.org_id === orgId)
+ );
 
  const defaultReorderSetting = appSettings.find((s) => s.id === 'default_reorder_qty' || s.id === 'min_stock_alert');
  const globalDefaultLimit = (defaultReorderSetting && defaultReorderSetting.value !== undefined && defaultReorderSetting.value !== '')
@@ -179,7 +192,8 @@ export function useMonitoringDashboard() {
  });
 
  // 5. Real Batches Nearing Expiry (within 90 days)
- const allBatches = await db.product_batches.toArray();
+ const allBatchesRaw = await db.product_batches.toArray();
+ const allBatches = allBatchesRaw.filter((b) => isNotDeleted(b) && b.org_id === orgId);
  const productMap = new Map(products.map((p) => [p.id, p.name]));
  const realExpiry: ExpiryAlertItem[] = [];
  const currentTimestamp = Date.now();
@@ -300,8 +314,23 @@ export function useMonitoringDashboard() {
  };
 
  fetchRealData();
+ let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+ const handleCloudChange = () => {
+ if (!isMounted) return;
+ if (refreshTimer) clearTimeout(refreshTimer);
+ refreshTimer = setTimeout(() => {
+ if (isMounted) fetchRealData();
+ }, 300);
+ };
+ if (typeof window !== 'undefined') {
+ window.addEventListener(CLOUD_DATA_CHANGED_EVENT, handleCloudChange);
+ }
  return () => {
  isMounted = false;
+ if (refreshTimer) clearTimeout(refreshTimer);
+ if (typeof window !== 'undefined') {
+ window.removeEventListener(CLOUD_DATA_CHANGED_EVENT, handleCloudChange);
+ }
  };
  }, [currentUser, checkDateMatch, refreshIndex]);
 

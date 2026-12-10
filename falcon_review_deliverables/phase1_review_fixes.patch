@@ -1,0 +1,231 @@
+--- a/src/core/sync/pull_sync_service.ts
++++ b/src/core/sync/pull_sync_service.ts
+@@ -137,24 +137,33 @@
+ 			return active;
+ 		}
+ 
+-		const run = (async () => {
++		let run!: Promise<Record<string, number>>;
++		run = (async () => {
+ 			let combined: Record<string, number> = {};
+-			do {
++			try {
++				for (;;) {
++					this.pendingReruns.delete(orgId);
++					const one = await this.pullOnce(orgId);
++					combined = { ...combined, ...one };
++
++					// لا يوجد await بين فحص الطلب المعلق وإزالة القفل؛
++					// لذلك إما يُلتقط الطلب في هذه الدورة أو يبدأ دورة جديدة بعد التحرير.
++					if (this.pendingReruns.has(orgId)) continue;
++					if (this.activePulls.get(orgId) === run) {
++						this.activePulls.delete(orgId);
++					}
++					return combined;
++				}
++			} finally {
++				// لا تحذف قفلًا أحدث إذا بدأت دورة جديدة بعد تحرير القفل الحالي.
++				if (this.activePulls.get(orgId) === run) {
++					this.activePulls.delete(orgId);
++				}
+ 				this.pendingReruns.delete(orgId);
+-				const one = await this.pullOnce(orgId);
+-				combined = { ...combined, ...one };
+-			} while (this.pendingReruns.has(orgId));
+-			return combined;
++			}
+ 		})();
+-
+ 		this.activePulls.set(orgId, run);
+-		try {
+-			return await run;
+-		} finally {
+-			// تنظيف في كل المسارات بما فيها الاستثناء.
+-			this.activePulls.delete(orgId);
+-			this.pendingReruns.delete(orgId);
+-		}
++		return run;
+ 	}
+ 
+ 	private static async pullOnce(orgId: string): Promise<Record<string, number>> {
+@@ -176,6 +185,7 @@
+ 					}
+ 				} catch (e) {
+ 					console.error(`Error pulling table ${tableName}:`, e);
++					throw e;
+ 				}
+ 			}
+ 
+@@ -185,6 +195,7 @@
+ 					results[tableName] = await this.pullFull(tableName, orgId, orderColumn);
+ 				} catch (e) {
+ 					console.error(`Error pulling full table ${tableName}:`, e);
++					throw e;
+ 				}
+ 			}
+ 
+@@ -196,17 +207,20 @@
+ 				try {
+ 					const deltaColumn = PARENT_TABLES[parentTable];
+ 					if (deltaColumn) {
+-						const { data } = await supabase
++						const { data, error } = await supabase
+ 							.from(parentTable)
+ 							.select('id')
+ 							.eq('org_id', orgId)
+ 							.gt(deltaColumn, lookbackIso)
++							.order('id', { ascending: true })
+ 							.limit(500);
++						if (error) throw error;
+ 						const recentIds = (data || []).map((r) => r.id as string);
+ 						parentIds = Array.from(new Set([...parentIds, ...recentIds]));
+ 					}
+ 				} catch (e) {
+-					console.warn(`[PullSync] child lookback failed for ${parentTable}:`, e);
++					console.error(`[PullSync] child lookback failed for ${parentTable}:`, e);
++					throw e;
+ 				}
+ 				if (parentIds.length === 0) continue;
+ 				try {
+@@ -218,6 +232,7 @@
+ 					results[childConfig.childTable] = count;
+ 				} catch (e) {
+ 					console.error(`Error pulling children for ${childConfig.childTable}:`, e);
++					throw e;
+ 				}
+ 			}
+ 
+@@ -336,6 +351,9 @@
+ 			from += PAGE_SIZE;
+ 		}
+ 
++		if (pullFailed) {
++			throw new Error(`[PullSync] Incomplete page fetch for ${tableName}; watermark unchanged`);
++		}
+ 		if (collected.length === 0) {
+ 			return { count: 0, ids: [] };
+ 		}
+@@ -400,9 +418,10 @@
+ 				.range(from, from + PAGE_SIZE - 1);
+ 
+ 			const { data, error } = await query;
+-			if (error || !data || data.length === 0) {
+-				break;
+-			}
++			if (error) {
++				throw new Error(`[PullSync] Full refresh failed for ${tableName}: ${error.message}`);
++			}
++			if (!data || data.length === 0) break;
+ 			collected.push(...data);
+ 			if (data.length < PAGE_SIZE) {
+ 				break;
+@@ -576,7 +595,9 @@
+ 
+ 			// لا نحذف أي سجل محلي إلا بعد اكتمال كل الصفحات ونجاح الدمج.
+ 			// سحب جزئي لا يثبت أن ما غاب عن النتيجة قد حُذف سحابيًا.
+-			if (fetchFailed || mergeFailed) continue;
++			if (fetchFailed || mergeFailed) {
++				throw new Error(`[PullSync] Incomplete child fetch/merge for ${childTable}`);
++			}
+ 			try {
+ 				const cloudIds = new Set(collected.map((r) => r.id as string));
+ 				const localRows = await localTable.where(fkColumn).anyOf(batchIds).toArray();
+--- a/src/core/sync/realtime_sync_listener.ts
++++ b/src/core/sync/realtime_sync_listener.ts
+@@ -218,6 +218,23 @@
+ 							sync_status: 'failed',
+ 							last_error: 'cloud_delete_conflict'
+ 						});
++
++						// أوقف عناصر Outbox المقابلة أيضًا؛ حالة السجل المحلي وحدها
++						// لا تمنع SyncQueueManager من رفع Payload قديم وإعادة إنشاء الصف.
++						const queued = await db.sync_queue
++							.where('entity_table')
++							.equals(tableName)
++							.and((item) => item.entity_id === String(idToDelete))
++						.toArray();
++						await Promise.all(
++							queued.map((item) =>
++								db.sync_queue.update(item.id, {
++									status: 'failed',
++									last_error: 'cloud_delete_conflict',
++									updated_at: new Date().toISOString()
++								})
++							)
++						);
+ 						this.scheduleNotify();
+ 						return;
+ 					}
+--- a/src/core/sync/sync_coordinator.ts
++++ b/src/core/sync/sync_coordinator.ts
+@@ -1418,11 +1418,23 @@
+ 	private async processSyncItem(item: SyncQueueItem): Promise<boolean> {
+ 		try {
+ 			// قد يكون العنصر قد أُكمل بالفعل كجزء من دفعة سطور قيد محاسبي؛
+-			// العناصر المحذوفة من الطابور لا تُعاد معالجتها في نفس الدورة.
+-			if (!(await db.sync_queue.get(item.id))) return true;
++			// أو حُسم كتعارض حذف بعد إنشاء Snapshot قائمة الانتظار.
++			const currentQueueItem = await db.sync_queue.get(item.id);
++			if (!currentQueueItem) return true;
++			if (currentQueueItem.status === 'failed' || currentQueueItem.last_error === 'cloud_delete_conflict') {
++				return false;
++			}
+ 
+ 			await SyncQueueManager.markInFlight(item.id);
+-			const rawPayload = JSON.parse(item.payload) as Record<string, unknown>;
++			const claimedQueueItem = await db.sync_queue.get(item.id);
++			if (
++				!claimedQueueItem ||
++				claimedQueueItem.status === 'failed' ||
++				claimedQueueItem.last_error === 'cloud_delete_conflict'
++			) {
++				return false;
++			}
++			const rawPayload = JSON.parse(claimedQueueItem.payload) as Record<string, unknown>;
+ 
+ 			// سجل حُذف سحابيًا أثناء وجود تعديل محلي عليه: لا نعيد إنشاؤه
+ 			// بالدفع العادي — التعارض يحتاج قرارًا صريحًا من المستخدم.
+--- a/src/components/layout/AppShell.tsx
++++ b/src/components/layout/AppShell.tsx
+@@ -117,20 +117,35 @@
+ 
+         let reconcileInterval: ReturnType<typeof setInterval> | null = null;
+         let reconciling = false;
++        let reconcileRequested = false;
+         let skipFirstNetworkCallback = true;
+ 
+         // سحب أولاً (تحديث الحالة من السحابة) ثم دفع العمليات المعلقة.
+-        // القفل يمنع تعدد الدورات المتوازية عند عودة الاتصال + فتح التطبيق.
++        // الطلبات التي تصل أثناء دورة نشطة تُجدول لدورة لاحقة بدل إسقاطها.
+         const reconcile = async () => {
+-            if (reconciling) return;
++            if (reconciling) {
++                reconcileRequested = true;
++                return;
++            }
+             reconciling = true;
+             try {
+-                await PullSyncService.pullAll(orgId).catch(console.warn);
+-                // Pull already done above — push only, so each cycle makes one full pull.
+-                await syncCoordinator.triggerSync({ skipPull: true }).catch(console.error);
+-                notifyCloudDataChanged();
++                do {
++                    reconcileRequested = false;
++                    try {
++                        await PullSyncService.pullAll(orgId);
++                    } catch (pullError) {
++                        // لا ندفع تغييرات قديمة إذا فشل Pull؛ نترك الطابور للمحاولة التالية.
++                        console.warn('[AppShell] Pull incomplete; push deferred:', pullError);
++                        continue;
++                    }
++                    // Pull already done above — push only, so each cycle makes one full pull.
++                    await syncCoordinator.triggerSync({ skipPull: true }).catch(console.error);
++                    notifyCloudDataChanged();
++                } while (reconcileRequested);
+             } finally {
+                 reconciling = false;
++                // حماية احتياطية لو وصل طلب في نهاية الدورة.
++                if (reconcileRequested) void reconcile();
+             }
+         };
+ 

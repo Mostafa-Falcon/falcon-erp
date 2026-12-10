@@ -30,6 +30,38 @@ export class PurchasesRepository {
  }
 
  /**
+ * يعكس سندات الصرف النشطة المرتبطة بفاتورة مشتريات عند تعديلها أو إلغائها
+ * لمنع تضاعف السندات على الوردية والخزينة.
+ */
+ private static async reverseInvoicePaymentVouchersInline(
+ orgId: string,
+ systemInvoiceNumber: string,
+ reason: string
+ ): Promise<void> {
+ if (!systemInvoiceNumber) return;
+ const oldVouchers = await db.financial_vouchers
+ .where('org_id')
+ .equals(orgId)
+ .and(
+ (v) =>
+ v.type === 'payment' &&
+ v.reference_no === systemInvoiceNumber &&
+ !v.is_reversed
+ )
+ .toArray();
+ for (const v of oldVouchers) {
+ const reversedVoucher = {
+ ...v,
+ is_reversed: true,
+ reversal_reason: reason,
+ sync_status: 'pending' as const,
+ };
+ await db.financial_vouchers.put(reversedVoucher);
+ await SyncQueueManager.enqueue('financial_vouchers', v.id, 'update', reversedVoucher);
+ }
+ }
+
+ /**
  * Create Purchase Invoice with complete orchestration
  */
  public static async createPurchaseInvoice(params: {
@@ -250,6 +282,7 @@ export class PurchasesRepository {
  const shiftId = await this.findOpenShiftId(params.orgId, params.treasuryId);
  await TreasuryRepository.registerVoucherOnly({
  orgId: params.orgId,
+ branchId: params.branchId,
  type: 'payment',
  treasuryId: params.treasuryId,
  contactId: params.supplierId,
@@ -415,6 +448,7 @@ export class PurchasesRepository {
  db.units,
  db.app_settings,
  db.treasuries,
+ db.financial_vouchers,
  db.contacts,
  db.contact_transactions,
  db.sync_queue,
@@ -423,6 +457,11 @@ export class PurchasesRepository {
  // 1. Mark invoice as void
  await db.purchase_invoices.put(updatedInvoice);
  await SyncQueueManager.enqueue('purchase_invoices', invoice.id,'update', updatedInvoice);
+ await this.reverseInvoicePaymentVouchersInline(
+ invoice.org_id,
+ invoice.system_invoice_number,
+ params.reason || 'إلغاء فاتورة مشتريات'
+ );
 
  // 2. Remove the received quantities from stock
  for (const item of items) {
@@ -541,6 +580,7 @@ export class PurchasesRepository {
 
  const now = new Date().toISOString();
  const oldItems = await this.getPurchaseInvoiceItems(params.invoiceId);
+ await AccountingRepository.ensureDefaultChartOfAccounts(invoice.org_id);
 
  // Recompute totals from the edited lines (same math as createPurchaseInvoice)
  let subtotal = 0, totalTax = 0;
@@ -572,6 +612,12 @@ export class PurchasesRepository {
  const finalTotal = roundMoney(Math.max(0, roundMoney(subtotal) - discount + roundMoney(totalTax)));
  const paid = params.paymentType === 'cash' ? finalTotal : roundMoney(params.paidAmount || 0);
  const remaining = roundMoney(Math.max(0, finalTotal - paid));
+ const newShiftId = paid > 0 && params.treasuryId
+ ? await this.findOpenShiftId(invoice.org_id, params.treasuryId)
+ : null;
+ const newVoucherNo = paid > 0 && params.treasuryId
+ ? await DocumentNumberService.nextVoucherNumber(invoice.org_id, invoice.branch_id || invoice.org_id)
+ : null;
 
  const updated: PurchaseInvoice = {
  ...invoice,
@@ -604,6 +650,7 @@ export class PurchasesRepository {
  db.units,
  db.app_settings,
  db.treasuries,
+ db.financial_vouchers,
  db.contacts,
  db.contact_transactions,
  db.journal_entries,
@@ -612,6 +659,11 @@ export class PurchasesRepository {
  db.sync_queue,
  ], async () => {
  // ---- A. REVERSE old effects (mirror of deletePurchaseInvoice, without voiding) ----
+ await this.reverseInvoicePaymentVouchersInline(
+ invoice.org_id,
+ invoice.system_invoice_number,
+ 'تعديل فاتورة مشتريات'
+ );
  for (const item of oldItems) {
  const rr = await InventoryRepository.recordStockMovement({
  orgId: invoice.org_id,
@@ -696,32 +748,25 @@ export class PurchasesRepository {
  notes: 'ذمة مورد بعد تعديل الفاتورة',
  });
  }
- });
 
- // ---- B2. سند صرف Document-only للمدفوع الجديد بعد التعديل ----
- // الخصم حصل داخل الـ transaction، والسند بيتسجّل على الورديّة المفتوحة
- // عشان شاشة الإقفال تشوفه — بدون ما نخصم الخزينة مرتين.
- if (paid > 0 && params.treasuryId) {
- try {
- const shiftId = await this.findOpenShiftId(updated.org_id, params.treasuryId);
- await TreasuryRepository.registerVoucherOnly({
+ // ---- B2. سند صرف وحيد للمدفوع الجديد داخل نفس المعاملة ----
+ if (paid > 0 && params.treasuryId && newVoucherNo) {
+ await TreasuryRepository.registerVoucherOnlyInline({
  orgId: updated.org_id,
+ branchId: updated.branch_id,
  type: 'payment',
  treasuryId: params.treasuryId,
  contactId: params.supplierId,
- shiftId,
+ shiftId: newShiftId,
  amount: paid,
  description: `سداد نقدي فاتورة مشتريات ${updated.system_invoice_number} بعد التعديل`,
  referenceNo: updated.system_invoice_number,
+ voucherNo: newVoucherNo,
  userId: params.userId,
  });
- } catch (err) {
- console.warn('[Purchases] Failed to register edited purchase payment voucher:', err);
- }
  }
 
- // ---- C. Re-post the accounting journal after the transaction commits ----
- try {
+ // ---- C. إعادة ترحيل القيد داخل نفس المعاملة لضمان الذرية الكاملة ----
  await AccountingRepository.postPurchaseInvoice({
  orgId: updated.org_id,
  branchId: updated.branch_id,
@@ -735,11 +780,7 @@ export class PurchasesRepository {
  treasuryId: params.treasuryId,
  userId: params.userId,
  });
- } catch (err) {
- //不得 نكمل تعديل ناجح والقيد المحاسبي فاشل — ده بيخلي المستند
- // متوازن في الواجهة والسحابة مختلفة عنه.
- throw new Error(`تعذر ترحيل قيد فاتورة المشتريات بعد التعديل: ${err instanceof Error ? err.message : 'خطأ غير معروف'}`);
- }
+ });
 
  return updated;
  }

@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import Dexie from 'dexie';
 import { db } from '@/core/db/app_database';
+import { syncTelemetry } from './sync_telemetry';
 import type { SyncOperation, SyncQueueItem } from '@/types';
 
 /**
@@ -189,9 +190,18 @@ export class SyncQueueManager {
 			.limit(limit)
 			.toArray();
 
-		return items.sort(
+		const sorted = items.sort(
 			(a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
 		);
+		if (sorted.length > 0) {
+			const oldestMs = Date.parse(sorted[0].created_at);
+			if (Number.isFinite(oldestMs)) {
+				syncTelemetry.record('queue_oldest_age', Math.max(0, now - oldestMs));
+			}
+		} else {
+			syncTelemetry.record('queue_oldest_age', 0);
+		}
+		return sorted;
 	}
 
 	/**
@@ -229,6 +239,7 @@ export class SyncQueueManager {
 	public static async markFailed(id: string, errorMessage: string): Promise<void> {
 		const item = await db.sync_queue.get(id);
 		if (!item) return;
+		if (item.last_error === 'cloud_delete_conflict') return;
 
 		const retryCount = item.retry_count + 1;
 		const isPermanentFailure = retryCount >= 5;
@@ -247,7 +258,99 @@ export class SyncQueueManager {
 	public static async getPendingCount(): Promise<number> {
 		const pending = await db.sync_queue.where('status').equals('pending').count();
 		const inFlight = await db.sync_queue.where('status').equals('in_flight').count();
-		return pending + inFlight;
+		const total = pending + inFlight;
+		syncTelemetry.record('queue_pending', total);
+		return total;
+	}
+
+	/**
+	 * حسم تعارض الحذف السحابي باعتماد الحذف: حذف السجل المحلي (إن وُجد) وإزالة
+	 * عنصر الطابور الفاشل دون إرسال أي كتابة إلى السحابة.
+	 */
+	public static async resolveDeleteConflictAcceptCloud(queueId: string): Promise<void> {
+		const item = await db.sync_queue.get(queueId);
+		if (!item) return;
+
+		const localTable = (
+			db as unknown as Record<string, { delete?: (id: string) => Promise<unknown> }>
+		)[item.entity_table];
+		if (localTable?.delete) {
+			await localTable.delete(item.entity_id);
+		}
+		await db.sync_queue.delete(queueId);
+	}
+
+	private static async resetLocalEntityPending(
+		entityTable: string,
+		entityId: string,
+		now: string
+	): Promise<Record<string, unknown> | null> {
+		const localTable = (
+			db as unknown as Record<
+				string,
+				{
+					get?: (id: string) => Promise<Record<string, unknown> | undefined>;
+					put?: (rec: Record<string, unknown>) => Promise<unknown>;
+				}
+			>
+		)[entityTable];
+		if (!localTable?.get || !localTable?.put) return null;
+		const local = await localTable.get(entityId);
+		if (!local) return null;
+
+		const cleaned: Record<string, unknown> = {
+			...local,
+			sync_status: 'pending',
+			updated_at: now
+		};
+		delete cleaned.last_error;
+		await localTable.put(cleaned);
+		return cleaned;
+	}
+
+	/**
+	 * حسم تعارض الحذف السحابي بالاحتفاظ بالتعديل المحلي: مسح خطأ التعارض
+	 * وإعادة جدولة العنصر كـ pending + upsert لرفعه للسحابة.
+	 */
+	public static async resolveDeleteConflictKeepLocal(queueId: string): Promise<void> {
+		const item = await db.sync_queue.get(queueId);
+		if (!item) return;
+
+		const now = new Date().toISOString();
+		const cleaned = await this.resetLocalEntityPending(item.entity_table, item.entity_id, now);
+		const nextPayload = cleaned ? JSON.stringify(cleaned) : item.payload;
+
+		await db.sync_queue.update(queueId, {
+			operation: item.operation === 'delete' ? 'delete' : 'upsert',
+			payload: nextPayload,
+			status: 'pending',
+			retry_count: 0,
+			last_error: null,
+			updated_at: now
+		});
+	}
+
+	/** التحقق من أن السجل المحلي لديه حالة غير متزامنة محمية لا يجوز استبدالها أو حذفها أثناء القراءة. */
+	public static isProtectedLocalStatus(status?: string): boolean {
+		return status === 'pending' || status === 'in_flight' || status === 'failed';
+	}
+
+	/** إعادة محاولة عنصر فاشل عادي (غير متعارض حذف). */
+	public static async retryFailedItem(queueId: string): Promise<void> {
+		const item = await db.sync_queue.get(queueId);
+		if (!item) return;
+		if (item.last_error === 'cloud_delete_conflict') {
+			await this.resolveDeleteConflictKeepLocal(queueId);
+			return;
+		}
+		const now = new Date().toISOString();
+		await this.resetLocalEntityPending(item.entity_table, item.entity_id, now);
+		await db.sync_queue.update(queueId, {
+			status: 'pending',
+			retry_count: 0,
+			last_error: null,
+			updated_at: now
+		});
 	}
 }
 

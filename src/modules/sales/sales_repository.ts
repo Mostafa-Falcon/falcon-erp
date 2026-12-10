@@ -1583,16 +1583,24 @@ export class SalesRepository {
        if (Array.isArray(cloudInvoices)) {
          const cloudIds = new Set(cloudInvoices.map((inv) => inv.id));
          const localInvoices = await db.sales_invoices.where('org_id').equals(orgId).toArray();
+         const protectedLocalIds = new Set(
+           localInvoices
+             .filter((li) => SyncQueueManager.isProtectedLocalStatus(li.sync_status))
+             .map((li) => li.id)
+         );
 
          for (const li of localInvoices) {
-           if (!cloudIds.has(li.id) && li.sync_status !== 'pending') {
+           if (!cloudIds.has(li.id) && !protectedLocalIds.has(li.id)) {
              await db.sales_invoices.delete(li.id);
              await db.sales_invoice_items.where('invoice_id').equals(li.id).delete();
            }
          }
 
-         if (cloudInvoices.length > 0) {
-           await db.sales_invoices.bulkPut(cloudInvoices.map((ci) => ({ ...ci, sync_status: 'synced' })));
+         const toPut = cloudInvoices
+           .filter((ci) => !protectedLocalIds.has(ci.id))
+           .map((ci) => ({ ...ci, sync_status: 'synced' as const }));
+         if (toPut.length > 0) {
+           await db.sales_invoices.bulkPut(toPut);
          }
        }
      } catch (e) {
@@ -1662,15 +1670,23 @@ export class SalesRepository {
         if (Array.isArray(cloudShifts)) {
           const cloudIds = new Set(cloudShifts.map((s) => s.id));
           const localShifts = await db.cashier_shifts.where('org_id').equals(orgId).toArray();
+          const protectedLocalIds = new Set(
+            localShifts
+              .filter((ls) => SyncQueueManager.isProtectedLocalStatus(ls.sync_status))
+              .map((ls) => ls.id)
+          );
 
           for (const ls of localShifts) {
-            if (!cloudIds.has(ls.id) && ls.sync_status !== 'pending') {
+            if (!cloudIds.has(ls.id) && !protectedLocalIds.has(ls.id)) {
               await db.cashier_shifts.delete(ls.id);
             }
           }
 
-          if (cloudShifts.length > 0) {
-            await db.cashier_shifts.bulkPut(cloudShifts.map((cs) => ({ ...cs, sync_status: 'synced' })));
+          const toPut = cloudShifts
+            .filter((cs) => !protectedLocalIds.has(cs.id))
+            .map((cs) => ({ ...cs, sync_status: 'synced' as const }));
+          if (toPut.length > 0) {
+            await db.cashier_shifts.bulkPut(toPut);
           }
         }
       } catch (e) {

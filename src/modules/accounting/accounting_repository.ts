@@ -1257,7 +1257,7 @@ export class AccountingRepository {
 		});
 	}
 
-	/** Reverses the journal entry of a source document (used on delete/cancel). */
+	/** Reverses every unreversed non-reversal journal entry for a source document. */
 	public static async reverseDocument(
 		orgId: string,
 		referenceType: string,
@@ -1265,7 +1265,7 @@ export class AccountingRepository {
 		reason: string,
 		createdBy?: string
 	): Promise<void> {
-		const entry = await db.journal_entries
+		const entries = await db.journal_entries
 			.where('org_id')
 			.equals(orgId)
 			.filter(
@@ -1275,9 +1275,10 @@ export class AccountingRepository {
 					!e.is_reversed &&
 					e.type !== 'reversal'
 			)
-			.first();
-		if (!entry) return;
-		await this.reverseEntry(orgId, entry.id, reason, createdBy);
+			.toArray();
+		for (const entry of entries) {
+			await this.reverseEntry(orgId, entry.id, reason, createdBy);
+		}
 	}
 
 	/**
@@ -1295,16 +1296,21 @@ export class AccountingRepository {
 					const cloudIds = new Set(cloudEntries.map((e) => e.id));
 					const localEntries = await db.journal_entries.where('org_id').equals(orgId).toArray();
 
+					const localById = new Map(localEntries.map((le) => [le.id, le]));
 					for (const le of localEntries) {
-						if (!cloudIds.has(le.id) && le.sync_status !== 'pending') {
+						if (!cloudIds.has(le.id) && !SyncQueueManager.isProtectedLocalStatus(le.sync_status)) {
 							await db.journal_entries.delete(le.id);
 							await db.journal_entry_lines.where('entry_id').equals(le.id).delete();
 						}
 					}
 
-					if (cloudEntries.length > 0) {
+					const safeToPut = cloudEntries.filter((ce) => {
+						const local = localById.get(ce.id);
+						return !local || !SyncQueueManager.isProtectedLocalStatus(local.sync_status);
+					});
+					if (safeToPut.length > 0) {
 						await db.journal_entries.bulkPut(
-							cloudEntries.map((ce) => ({ ...ce, sync_status: 'synced' }))
+							safeToPut.map((ce) => ({ ...ce, sync_status: 'synced' }))
 						);
 					}
 				}

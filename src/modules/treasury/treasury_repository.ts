@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/core/db/app_database';
 import { supabase } from '@/core/supabase/supabase_client';
 import { SyncQueueManager } from '@/core/sync/sync_queue_manager';
+import { DocumentNumberService } from '@/core/sync/document_number_service';
 import { AccountingRepository } from '@/modules/accounting/accounting_repository';
 import { roundMoney } from '@/lib/decimal';
 import type {
@@ -29,14 +30,19 @@ export class TreasuryRepository {
           const cloudIds = new Set(cloudTreasuries.map((t) => t.id));
           const localTreasuries = await db.treasuries.where('org_id').equals(orgId).toArray();
 
+          const localById = new Map(localTreasuries.map((lt) => [lt.id, lt]));
           for (const lt of localTreasuries) {
-            if (!cloudIds.has(lt.id) && lt.sync_status !== 'pending') {
+            if (!cloudIds.has(lt.id) && !SyncQueueManager.isProtectedLocalStatus(lt.sync_status)) {
               await db.treasuries.delete(lt.id);
             }
           }
 
-          if (cloudTreasuries.length > 0) {
-            await db.treasuries.bulkPut(cloudTreasuries.map((ct) => ({ ...ct, sync_status: 'synced' })));
+          const safeToPut = cloudTreasuries.filter((ct) => {
+            const local = localById.get(ct.id);
+            return !local || !SyncQueueManager.isProtectedLocalStatus(local.sync_status);
+          });
+          if (safeToPut.length > 0) {
+            await db.treasuries.bulkPut(safeToPut.map((ct) => ({ ...ct, sync_status: 'synced' })));
           }
         }
       } catch (e) {
@@ -395,11 +401,12 @@ export class TreasuryRepository {
  */
  /**
  * Creates a voucher document only (receipt/payment receipt) WITHOUT moving any
- * treasury balance. Use when the caller already moved the cash itself, e.g.
- * payroll payment, so the cash effect is not applied twice.
+ * treasury balance. Must be safe inside an existing Dexie transaction when
+ * `voucherNo` is pre-minted.
  */
- public static async registerVoucherOnly(params: {
+ public static async registerVoucherOnlyInline(params: {
  orgId: string;
+ branchId?: string | null;
  type: VoucherType;
  treasuryId: string;
  contactId?: string | null;
@@ -407,18 +414,16 @@ export class TreasuryRepository {
  amount: number;
  description: string;
  referenceNo?: string;
+ voucherNo: string;
  userId: string;
  }): Promise<FinancialVoucher> {
  const now = new Date().toISOString();
  const voucherId = uuidv4();
- const count = await db.financial_vouchers.where('org_id').equals(params.orgId).count();
- const prefix = params.type ==='receipt'?'RV':'PV';
- const voucherNo =`${prefix}-${String(count + 1).padStart(5,'0')}`;
 
  const voucher: FinancialVoucher = {
  id: voucherId,
  org_id: params.orgId,
- voucher_no: voucherNo,
+ voucher_no: params.voucherNo,
  type: params.type,
  treasury_id: params.treasuryId,
  contact_id: params.contactId ?? null,
@@ -431,16 +436,36 @@ export class TreasuryRepository {
  sync_status:'pending',
  };
 
- await db.transaction('rw', [db.financial_vouchers, db.sync_queue], async () => {
  await db.financial_vouchers.add(voucher);
  await SyncQueueManager.enqueue('financial_vouchers', voucherId,'insert', voucher);
- });
-
  return voucher;
+ }
+
+ public static async registerVoucherOnly(params: {
+ orgId: string;
+ branchId?: string | null;
+ type: VoucherType;
+ treasuryId: string;
+ contactId?: string | null;
+ shiftId?: string | null;
+ amount: number;
+ description: string;
+ referenceNo?: string;
+ voucherNo?: string;
+ userId: string;
+ }): Promise<FinancialVoucher> {
+ const voucherNo =
+ params.voucherNo ||
+ (await DocumentNumberService.nextVoucherNumber(params.orgId, params.branchId || params.orgId));
+
+ return await db.transaction('rw', [db.financial_vouchers, db.sync_queue], async () => {
+ return this.registerVoucherOnlyInline({ ...params, voucherNo });
+ });
  }
 
  public static async createVoucher(params: {
  orgId: string;
+ branchId?: string | null;
  type: VoucherType;
  treasuryId: string;
  contactId?: string | null;
@@ -452,9 +477,10 @@ export class TreasuryRepository {
  }): Promise<FinancialVoucher> {
  const now = new Date().toISOString();
  const voucherId = uuidv4();
- const count = await db.financial_vouchers.where('org_id').equals(params.orgId).count();
- const prefix = params.type ==='receipt'?'RV':'PV';
- const voucherNo =`${prefix}-${String(count + 1).padStart(5,'0')}`;
+ const voucherNo = await DocumentNumberService.nextVoucherNumber(
+ params.orgId,
+ params.branchId || params.orgId
+ );
 
  const voucher: FinancialVoucher = {
  id: voucherId,

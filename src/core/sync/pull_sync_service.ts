@@ -4,6 +4,7 @@ import { supabase, isSupabaseConfigured } from '@/core/supabase/supabase_client'
 import { networkListener } from './network_listener';
 import { unpackCloudProduct } from './sync_coordinator';
 import { notifyCloudDataChanged } from './sync_events';
+import { syncTelemetry } from './sync_telemetry';
 
 /**
  * 🦅 Falcon ERP - Cloud Pull Sync Service
@@ -82,6 +83,14 @@ const CHILD_TABLES: Record<string, { childTable: string; fkColumn: string }> = {
 };
 
 const PAGE_SIZE = 500;
+const PULL_CONCURRENCY = 6;
+const CHILD_PULL_CONCURRENCY = 4;
+/** نافذة تعويضية للجداول التابعة التي لا تُحدّث تاريخ الأب عند تعديل بنودها. */
+const CHILD_LOOKBACK_MS = 5 * 60 * 1000;
+/** نافذة تعويضية للجداول الرأسية: التداخل وحده لا يضمن عدم فقد معاملة متأخرة. */
+const PARENT_LOOKBACK_MS = 5 * 60 * 1000;
+/** تداخل آمن عند حفظ مؤشر السحب لتفادي فقد صفوف بنفس التاريخ. */
+const WATERMARK_OVERLAP_MS = 2000;
 
 /**
  * Local-only shield columns (NOT yet in the remote Supabase schema).
@@ -114,55 +123,194 @@ const SHIELD_COLUMNS: Record<string, readonly string[]> = {
 	]
 };
 
+async function runWithConcurrency<T>(
+	items: readonly T[],
+	limit: number,
+	worker: (item: T) => Promise<void>
+): Promise<void> {
+	if (items.length === 0) return;
+	let cursor = 0;
+	const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+		while (cursor < items.length) {
+			const idx = cursor++;
+			await worker(items[idx]);
+		}
+	});
+	await Promise.all(workers);
+}
+
 export class PullSyncService {
-	public static async pullAll(orgId: string): Promise<Record<string, number>> {
+	/** Single-flight لكل مؤسسة: الطلب أثناء السحب ينتظر نفس الـ Promise ولا يُسقط. */
+	private static activePulls = new Map<string, Promise<Record<string, number>>>();
+	private static pendingReruns = new Set<string>();
+
+	/**
+	 * Promise واحد لكل مؤسسة يظل في حلقة طالما توجد طلبات معلقة.
+	 * أي مستدعٍ أثناء الدورة ينتظر نفس الـ Promise — الذي يُكمل كل عمليات
+	 * إعادة التشغيل — بدل استلام promise للدورة الأولى فقط.
+	 */
+	public static pullAll(orgId: string): Promise<Record<string, number>> {
+		const active = this.activePulls.get(orgId);
+		if (active) {
+			this.pendingReruns.add(orgId);
+			syncTelemetry.record('sync_lock_skips', 1, undefined, orgId);
+			syncTelemetry.record('pull_skipped_or_queued', 1, undefined, orgId);
+			return active;
+		}
+
+		const holder: { run?: Promise<Record<string, number>> } = {};
+		const run = (async () => {
+			await Promise.resolve();
+			let combined: Record<string, number> = {};
+			try {
+				for (;;) {
+					this.pendingReruns.delete(orgId);
+					const one = await this.pullOnce(orgId);
+					combined = { ...combined, ...one };
+
+					// لا يوجد await بين فحص الطلب المعلق وإزالة القفل؛
+					// لذلك إما يُلتقط الطلب في هذه الدورة أو يبدأ دورة جديدة بعد التحرير.
+					if (this.pendingReruns.has(orgId)) continue;
+					if (this.activePulls.get(orgId) === holder.run) {
+						this.activePulls.delete(orgId);
+					}
+					return combined;
+				}
+			} finally {
+				// لا تحذف قفلًا أحدث إذا بدأت دورة جديدة بعد تحرير القفل الحالي.
+				if (this.activePulls.get(orgId) === holder.run) {
+					this.activePulls.delete(orgId);
+				}
+				this.pendingReruns.delete(orgId);
+			}
+		})();
+		holder.run = run;
+		this.activePulls.set(orgId, run);
+		return run;
+	}
+
+	private static async pullOnce(orgId: string): Promise<Record<string, number>> {
 		return Dexie.ignoreTransaction(async () => {
 			if (!networkListener.getStatus() || !isSupabaseConfigured()) {
+				syncTelemetry.record('pull_skipped_or_queued', 1, undefined, orgId);
 				return {};
 			}
 
+			const stopPullAllTimer = syncTelemetry.startTimer();
 			const results: Record<string, number> = {};
 			const pulledParentIds: Record<string, string[]> = {};
 
-			for (const [tableName, deltaColumn] of Object.entries(PARENT_TABLES)) {
-				if (FULL_REFRESH_TABLES[tableName]) continue;
-				try {
-					const { count, ids } = await this.pullTable(tableName, orgId, deltaColumn);
-					results[tableName] = count;
-					if (ids.length > 0) {
-						pulledParentIds[tableName] = ids;
+			try {
+				const parentEntries = Object.entries(PARENT_TABLES).filter(
+					([tableName]) => !FULL_REFRESH_TABLES[tableName]
+				);
+				await runWithConcurrency(parentEntries, PULL_CONCURRENCY, async ([tableName, deltaColumn]) => {
+					const stopTableTimer = syncTelemetry.startTimer();
+					try {
+						const { count, ids } = await this.pullTable(tableName, orgId, deltaColumn);
+						results[tableName] = count;
+						syncTelemetry.record('table_pull_duration', stopTableTimer(), tableName, orgId);
+						if (count > 0) {
+							syncTelemetry.record('pulled_rows', count, tableName, orgId);
+						}
+						if (ids.length > 0) {
+							pulledParentIds[tableName] = ids;
+						}
+					} catch (e) {
+						syncTelemetry.record('table_pull_duration', stopTableTimer(), tableName, orgId);
+						syncTelemetry.record('pull_errors', 1, tableName, orgId);
+						console.error(`Error pulling table ${tableName}:`, e);
+						throw e;
 					}
-				} catch (e) {
-					console.error(`Error pulling table ${tableName}:`, e);
-				}
-			}
+				});
 
-			// سحب الجداول صغيرة الحجم بالكامل (لا خرزة تفاضلية)
-			for (const [tableName, orderColumn] of Object.entries(FULL_REFRESH_TABLES)) {
-				try {
-					results[tableName] = await this.pullFull(tableName, orgId, orderColumn);
-				} catch (e) {
-					console.error(`Error pulling full table ${tableName}:`, e);
-				}
-			}
+				// سحب الجداول صغيرة الحجم بالكامل (لا خرزة تفاضلية)
+				await runWithConcurrency(
+					Object.entries(FULL_REFRESH_TABLES),
+					PULL_CONCURRENCY,
+					async ([tableName, orderColumn]) => {
+						const stopFullTimer = syncTelemetry.startTimer();
+						try {
+							const count = await this.pullFull(tableName, orgId, orderColumn);
+							results[tableName] = count;
+							syncTelemetry.record('table_pull_duration', stopFullTimer(), tableName, orgId);
+							if (count > 0) {
+								syncTelemetry.record('pulled_rows', count, tableName, orgId);
+							}
+						} catch (e) {
+							syncTelemetry.record('table_pull_duration', stopFullTimer(), tableName, orgId);
+							syncTelemetry.record('pull_errors', 1, tableName, orgId);
+							console.error(`Error pulling full table ${tableName}:`, e);
+							throw e;
+						}
+					}
+				);
 
-			// سحب الجداول التابعة المرتبطة بالسجلات الرأسية المحدثة هذا الدور
-			for (const [parentTable, childConfig] of Object.entries(CHILD_TABLES)) {
-				const parentIds = pulledParentIds[parentTable];
-				if (!parentIds || parentIds.length === 0) continue;
-				try {
-					const count = await this.pullChildren(
-						childConfig.childTable,
-						childConfig.fkColumn,
-						parentIds
-					);
-					results[childConfig.childTable] = count;
-				} catch (e) {
-					console.error(`Error pulling children for ${childConfig.childTable}:`, e);
-				}
-			}
+				// سحب الجداول التابعة: لا نعتمد على تغيّر الأب وحده — نضيف نافذة
+				// lookback لالتقاط بنود عُدّلت دون تحديث تاريخ الأب.
+				const lookbackIso = new Date(Date.now() - CHILD_LOOKBACK_MS).toISOString();
+				await runWithConcurrency(
+					Object.entries(CHILD_TABLES),
+					CHILD_PULL_CONCURRENCY,
+					async ([parentTable, childConfig]) => {
+						let parentIds = pulledParentIds[parentTable] || [];
+						try {
+							const deltaColumn = PARENT_TABLES[parentTable];
+							if (deltaColumn) {
+								const { data, error } = await supabase
+									.from(parentTable)
+									.select('id')
+									.eq('org_id', orgId)
+									.gt(deltaColumn, lookbackIso)
+									.order('id', { ascending: true })
+									.limit(500);
+								if (error) throw error;
+								const recentIds = (data || []).map((r) => r.id as string);
+								parentIds = Array.from(new Set([...parentIds, ...recentIds]));
+							}
+						} catch (e) {
+							syncTelemetry.record('pull_errors', 1, childConfig.childTable, orgId);
+							console.error(`[PullSync] child lookback failed for ${parentTable}:`, e);
+							throw e;
+						}
+						if (parentIds.length === 0) return;
+						const stopChildTimer = syncTelemetry.startTimer();
+						try {
+							const count = await this.pullChildren(
+								childConfig.childTable,
+								childConfig.fkColumn,
+								parentIds
+							);
+							results[childConfig.childTable] = count;
+							syncTelemetry.record(
+								'table_pull_duration',
+								stopChildTimer(),
+								childConfig.childTable,
+								orgId
+							);
+							if (count > 0) {
+								syncTelemetry.record('pulled_rows', count, childConfig.childTable, orgId);
+							}
+						} catch (e) {
+							syncTelemetry.record(
+								'table_pull_duration',
+								stopChildTimer(),
+								childConfig.childTable,
+								orgId
+							);
+							syncTelemetry.record('pull_errors', 1, childConfig.childTable, orgId);
+							console.error(`Error pulling children for ${childConfig.childTable}:`, e);
+							throw e;
+						}
+					}
+				);
 
-			return results;
+				// إشعار واحد بعد انتهاء الدورة بدل إشعار بعد كل جدول.
+				notifyCloudDataChanged();
+				return results;
+			} finally {
+				syncTelemetry.record('pullAll_duration', stopPullAllTimer(), undefined, orgId);
+			}
 		});
 	}
 
@@ -239,6 +387,7 @@ export class PullSyncService {
 		const collected: Record<string, unknown>[] = [];
 		let newestDate: string | null = null;
 		let from = 0;
+		let pullFailed = false;
 
 		for (;;) {
 			let query = supabase
@@ -247,24 +396,41 @@ export class PullSyncService {
 				.eq(tableName === 'organizations' ? 'id' : 'org_id', orgId);
 
 			if (tableName !== 'organizations') {
-				query = query.gt(deltaColumn, lastPullTimestamp);
+				// نافذة تعويضة: أي صف كُتب بـ updated_at أقدم من الخرزة لكنه
+				// والتزم بعدها يُعاد سحبه مع إزالة التكرار عبر bulkPut.
+				const lookbackIso = new Date(Date.now() - PARENT_LOOKBACK_MS).toISOString();
+				const effectiveSince = lastPullTimestamp < lookbackIso ? lastPullTimestamp : lookbackIso;
+				query = query.gt(deltaColumn, effectiveSince);
 			}
 
 			const { data, error } = await query
 				.order(deltaColumn, { ascending: true })
 				.order('id', { ascending: true })
 				.range(from, from + PAGE_SIZE - 1);
-			if (error || !data || data.length === 0) {
+			if (error || !data) {
+				// فشل صفحة — لا نرفع المؤشر حتى لو سحبنا بعض الصفوف.
+				pullFailed = true;
+				break;
+			}
+			if (data.length === 0) {
 				break;
 			}
 			collected.push(...data);
-			newestDate = (data[data.length - 1][deltaColumn] as string) ?? newestDate;
+			for (const row of data) {
+				const ts = row[deltaColumn];
+				if (typeof ts === 'string' && ts && (!newestDate || ts > newestDate)) {
+					newestDate = ts;
+				}
+			}
 			if (data.length < PAGE_SIZE) {
 				break;
 			}
 			from += PAGE_SIZE;
 		}
 
+		if (pullFailed) {
+			throw new Error(`[PullSync] Incomplete page fetch for ${tableName}; watermark unchanged`);
+		}
 		if (collected.length === 0) {
 			return { count: 0, ids: [] };
 		}
@@ -286,9 +452,22 @@ export class PullSyncService {
 			}
 		}
 
-		// Save newest delta timestamp (boundary-safe: كامل الصفحات سُحبت قبل رفع الخرزة)
-		if (newestDate) {
-			await this.putAppSettingSafe(localSettingKey, orgId, newestDate);
+		// لا نرفع الخرزة إلا بعد نجاح كل الصفحات، ومع تداخل آمن يمنع فقد
+		// صفوف تشترك في نفس التاريخ مع آخر صف تم سحبه.
+		if (newestDate && !pullFailed) {
+			const newestMs = new Date(newestDate).getTime();
+			const safeTimestamp = new Date(
+				Math.max(0, newestMs - WATERMARK_OVERLAP_MS)
+			).toISOString();
+			await this.putAppSettingSafe(localSettingKey, orgId, safeTimestamp);
+			if (Number.isFinite(newestMs)) {
+				syncTelemetry.record(
+					'pull_watermark_lag',
+					Math.max(0, Date.now() - newestMs),
+					tableName,
+					orgId
+				);
+			}
 		}
 
 		return {
@@ -322,12 +501,14 @@ export class PullSyncService {
 				.select('*')
 				.eq('org_id', orgId)
 				.order(orderColumn, { ascending: true })
+				.order('id', { ascending: true })
 				.range(from, from + PAGE_SIZE - 1);
 
 			const { data, error } = await query;
-			if (error || !data || data.length === 0) {
-				break;
+			if (error) {
+				throw new Error(`[PullSync] Full refresh failed for ${tableName}: ${error.message}`);
 			}
+			if (!data || data.length === 0) break;
 			collected.push(...data);
 			if (data.length < PAGE_SIZE) {
 				break;
@@ -376,6 +557,15 @@ export class PullSyncService {
 				if (status === 'pending' || status === 'in_flight' || status === 'failed') {
 					return { rec, keep: false };
 				}
+				// تجنّب كتابة IndexedDB زائدة إذا كان الصف متزامناً وبنفس updated_at تماماً
+				if (
+					status === 'synced' &&
+					typeof rec.updated_at === 'string' &&
+					rec.updated_at &&
+					local.updated_at === rec.updated_at
+				) {
+					return { rec, keep: false };
+				}
 				const shield = SHIELD_COLUMNS[tableName];
 				if (!shield) return { rec, keep: true };
 				const merged: Record<string, unknown> = { ...rec };
@@ -396,13 +586,14 @@ export class PullSyncService {
 			sync_status: 'synced'
 		}));
 
+		const stopWriteTimer = syncTelemetry.startTimer();
 		if (tableName === 'products') {
 			await localTable.bulkPut(recordsToStore.map((r) => unpackCloudProduct(r)));
 		} else {
 			await localTable.bulkPut(recordsToStore);
 		}
-
-		notifyCloudDataChanged();
+		syncTelemetry.record('local_write_duration', stopWriteTimer(), tableName);
+		// الإشعار يتم مرة واحدة في نهاية pullAll — لا بعد كل جدول.
 	}
 
 	/**
@@ -449,6 +640,10 @@ export class PullSyncService {
 				{
 					bulkGet: (keys: string[]) => Promise<unknown[]>;
 					bulkPut: (records: unknown[]) => Promise<unknown>;
+					delete: (key: unknown) => Promise<unknown>;
+					where: (field: string) => {
+						anyOf: (ids: string[]) => { toArray: () => Promise<Array<{ id: string; sync_status?: string }>> };
+					};
 				}
 			>
 		)[childTable];
@@ -456,6 +651,7 @@ export class PullSyncService {
 
 		const FK_BATCH_SIZE = 100;
 		let totalCount = 0;
+		let fetchFailed = false;
 
 		for (let i = 0; i < parentIds.length; i += FK_BATCH_SIZE) {
 			const batchIds = parentIds.slice(i, i + FK_BATCH_SIZE);
@@ -467,10 +663,15 @@ export class PullSyncService {
 					.from(childTable)
 					.select('*')
 					.in(fkColumn, batchIds)
+					.order('id', { ascending: true })
 					.range(from, from + PAGE_SIZE - 1);
 
 				const { data, error } = await query;
-				if (error || !data || data.length === 0) {
+				if (error || !data) {
+					fetchFailed = true;
+					break;
+				}
+				if (data.length === 0) {
 					break;
 				}
 				collected.push(...data);
@@ -480,9 +681,39 @@ export class PullSyncService {
 				from += PAGE_SIZE;
 			}
 
+			let mergeFailed = false;
 			if (collected.length > 0) {
-				await this.mergeIntoLocal(childTable, collected);
-				totalCount += collected.length;
+				try {
+					await this.mergeIntoLocal(childTable, collected);
+					totalCount += collected.length;
+				} catch (e) {
+					mergeFailed = true;
+					console.error(`Error merging children for ${childTable}:`, e);
+				}
+			}
+
+			// لا نحذف أي سجل محلي إلا بعد اكتمال كل الصفحات ونجاح الدمج.
+			// سحب جزئي لا يثبت أن ما غاب عن النتيجة قد حُذف سحابيًا.
+			if (fetchFailed || mergeFailed) {
+				throw new Error(`[PullSync] Incomplete child fetch/merge for ${childTable}`);
+			}
+			try {
+				const cloudIds = new Set(collected.map((r) => r.id as string));
+				const localRows = await localTable.where(fkColumn).anyOf(batchIds).toArray();
+				for (const row of localRows) {
+					if (cloudIds.has(row.id)) continue;
+					if (
+						row.sync_status &&
+						(row.sync_status === 'pending' ||
+							row.sync_status === 'in_flight' ||
+							row.sync_status === 'failed')
+					) {
+						continue;
+					}
+					await localTable.delete(row.id);
+				}
+			} catch (e) {
+				console.warn(`[PullSync] child delete reconciliation failed for ${childTable}:`, e);
 			}
 		}
 
