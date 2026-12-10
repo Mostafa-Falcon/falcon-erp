@@ -652,6 +652,9 @@ export class PurchasesRepository {
  );
  for (const item of oldItems) {
  await db.purchase_invoice_items.delete(item.id);
+ // لازم نبعت الحذف للسحابة — غير كده البنود القديمة تفضل موجودة
+ // وكل تعديل يضيف مجموعة جديدة فوقها (تكرار الأصناف).
+ await SyncQueueManager.enqueue('purchase_invoice_items', item.id, 'delete', { id: item.id });
  }
 
  // ---- B. APPLY new effects ----
@@ -733,7 +736,9 @@ export class PurchasesRepository {
  userId: params.userId,
  });
  } catch (err) {
- console.warn('[Purchases] Failed to re-post edited invoice journal:', err);
+ //不得 نكمل تعديل ناجح والقيد المحاسبي فاشل — ده بيخلي المستند
+ // متوازن في الواجهة والسحابة مختلفة عنه.
+ throw new Error(`تعذر ترحيل قيد فاتورة المشتريات بعد التعديل: ${err instanceof Error ? err.message : 'خطأ غير معروف'}`);
  }
 
  return updated;
