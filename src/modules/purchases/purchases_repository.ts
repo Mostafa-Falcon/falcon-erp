@@ -18,6 +18,18 @@ import type {
 
 export class PurchasesRepository {
  /**
+ * الورديّة المفتوحة المرتبطة بالخزينة — سندات صرف المشتريات لازم تتسجّل عليها
+ * عشان شاشة إقفال الورديّة تشوف الخصم وتقفل على الرصيد الفعلي.
+ */
+ private static async findOpenShiftId(orgId: string, treasuryId?: string | null): Promise<string | null> {
+ const shift = await db.cashier_shifts
+ .where('org_id').equals(orgId)
+ .and((s) => s.status === 'open' && (!treasuryId || s.treasury_id === treasuryId))
+ .last();
+ return shift?.id ?? null;
+ }
+
+ /**
  * Create Purchase Invoice with complete orchestration
  */
  public static async createPurchaseInvoice(params: {
@@ -230,6 +242,27 @@ export class PurchasesRepository {
  }
  }
  );
+
+ // 4b. سند صرف Document-only — الخصم حصل فوق في adjustBalance، والسند نفسه
+ // بيتسجّل على الورديّة المفتوحة عشان شاشة الإقفال تحسبه (بدون خصم تاني).
+ if (paid > 0 && params.treasuryId) {
+ try {
+ const shiftId = await this.findOpenShiftId(params.orgId, params.treasuryId);
+ await TreasuryRepository.registerVoucherOnly({
+ orgId: params.orgId,
+ type: 'payment',
+ treasuryId: params.treasuryId,
+ contactId: params.supplierId,
+ shiftId,
+ amount: paid,
+ description: `سداد نقدي فاتورة مشتريات ${systemInvoiceNumber}`,
+ referenceNo: systemInvoiceNumber,
+ userId: params.userId,
+ });
+ } catch (err) {
+ console.warn('[Purchases] Failed to register purchase payment voucher:', err);
+ }
+ }
 
  // 5. Post double-entry journal entry
  try {
@@ -661,6 +694,28 @@ export class PurchasesRepository {
  });
  }
  });
+
+ // ---- B2. سند صرف Document-only للمدفوع الجديد بعد التعديل ----
+ // الخصم حصل داخل الـ transaction، والسند بيتسجّل على الورديّة المفتوحة
+ // عشان شاشة الإقفال تشوفه — بدون ما نخصم الخزينة مرتين.
+ if (paid > 0 && params.treasuryId) {
+ try {
+ const shiftId = await this.findOpenShiftId(updated.org_id, params.treasuryId);
+ await TreasuryRepository.registerVoucherOnly({
+ orgId: updated.org_id,
+ type: 'payment',
+ treasuryId: params.treasuryId,
+ contactId: params.supplierId,
+ shiftId,
+ amount: paid,
+ description: `سداد نقدي فاتورة مشتريات ${updated.system_invoice_number} بعد التعديل`,
+ referenceNo: updated.system_invoice_number,
+ userId: params.userId,
+ });
+ } catch (err) {
+ console.warn('[Purchases] Failed to register edited purchase payment voucher:', err);
+ }
+ }
 
  // ---- C. Re-post the accounting journal after the transaction commits ----
  try {
