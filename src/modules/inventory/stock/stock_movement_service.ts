@@ -87,7 +87,7 @@ export class StockMovementService {
 				batch_number: params.batchNumber,
 				expiry_date: params.expiryDate || null,
 				initial_quantity: Math.max(0, params.delta),
-				current_quantity: Math.max(0, params.delta),
+				current_quantity: params.delta < 0 && params.allowNegative !== true ? 0 : params.delta,
 				purchase_price: baseUnitCost,
 				unit_id: params.unitId,
 				unit_name: params.unitName,
@@ -101,7 +101,10 @@ export class StockMovementService {
 			return created;
 		}
 
-		const nextQuantity = Math.max(0, existing.current_quantity + params.delta);
+		// لا نُخفي العجز بالقص عند الصفر: السياسة وحدها تحدد هل السالب مسموح.
+		// الـ delta يُرسل كما هو للسيرفر، فيبقى الرصيد المحلي مطابقًا للسحابة.
+		const rawNext = existing.current_quantity + params.delta;
+		const nextQuantity = rawNext < 0 && params.allowNegative !== true ? 0 : rawNext;
 		const storeLevelInfo =
 			params.unitId !== undefined ||
 			params.unitName !== undefined ||
