@@ -278,7 +278,7 @@ export function PosOpenShiftView({
           <div className="pt-1">
             <button
               type="button"
-              onClick={() => router.push('/')}
+              onClick={() => router.push('/dashboard')}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
             >
               <ArrowRight className="w-3.5 h-3.5" />

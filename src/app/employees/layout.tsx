@@ -24,7 +24,7 @@ export default function EmployeesLayout({ children }: { children: React.ReactNod
  );
  if (!perms.canManageEmployees) {
  toast.error('قسم إدارة الموظفين والموارد البشرية (HR) غير متاح في الحساب القياسي. يرجى ترقية الاشتراك لباقة VIP لتفعيل قسم HR والموظفين.');
- router.replace('/');
+ router.replace('/dashboard');
  setIsAllowed(false);
  } else {
  setIsAllowed(true);

@@ -300,7 +300,7 @@ export function OpenShiftModal({
  <Button
  type="button"
  variant="outline"
- onClick={() => router.push('/')}
+ onClick={() => router.push('/dashboard')}
  className="w-full h-10 text-xs font-bold rounded-xl text-slate-600 dark:text-slate-400"
  >
  العودة إلى لوحة المتابعة

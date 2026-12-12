@@ -56,7 +56,7 @@ export function PosHeader({
  {/* Right side: Brand & Page Title */}
  <div className="flex items-center gap-1 sm:gap-2 min-w-0">
  <button
- onClick={() => router.push('/')}
+ onClick={() => router.push('/dashboard')}
  title="القائمة الرئيسية"
  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
  >

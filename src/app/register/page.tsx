@@ -19,7 +19,7 @@ import type { Organization, Branch, User, Warehouse, Treasury } from '@/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AuthRepository } from '@/modules/auth/auth_repository';
 import { toast } from 'sonner';
-import { Sun, Moon, Layers, UserPlus, User as UserIcon, Mail, Lock, ShieldCheck, Eye, EyeOff, Store } from 'lucide-react';
+import { Sun, Moon, Layers, UserPlus, User as UserIcon, Mail, Lock, ShieldCheck, Eye, EyeOff, Store, MessageCircle } from 'lucide-react';
 
 export default function RegisterPage() {
     const router = useRouter();
@@ -36,13 +36,14 @@ export default function RegisterPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+    const [trial, setTrial] = useState<{ orgName: string; email: string; expiresAt: string } | null>(null);
 
     // If already authenticated, redirect to home; if registration disabled, redirect to login
     useEffect(() => {
         const checkRegistrationAndAuth = async () => {
             const storedUser = AuthRepository.getCurrentUser();
             if (storedUser || currentUser) {
-                router.replace('/');
+                router.replace('/dashboard');
                 return;
             }
 
@@ -335,10 +336,15 @@ export default function RegisterPage() {
                 }
             }
 
-            // Establish session and enter application
-            toast.success('تم إنشاء حساب المنشأة بنجاح! مرحباً بك في منظومتك');
+            // فترة تجربة مجانية 48 ساعة ثم رسالة تفعيل
+            const expires = new Date(Date.now() + 48 * 60 * 60 * 1000);
+            setTrial({
+                orgName: newOrg.name,
+                email: email.trim(),
+                expiresAt: expires.toLocaleString('ar-EG', { dateStyle: 'long', timeStyle: 'short' })
+            });
+            toast.success('تم إنشاء حسابك — تجربة مجانية 48 ساعة');
             setCurrentUser(newUser);
-            router.replace('/');
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : 'حدث خطأ أثناء إنشاء الحساب.';
             toast.error(msg);
@@ -346,6 +352,38 @@ export default function RegisterPage() {
             setIsLoading(false);
         }
     };
+
+    if (trial) {
+        const waText = `طلب تفعيل حساب Falcon ERP\n\nالمنشأة: ${trial.orgName}\nالبريد الإلكتروني: ${trial.email}\nانتهاء التجربة المجانية: ${trial.expiresAt}\n\nأرغب في تفعيل الحساب بعد انتهاء فترة التجربة.`;
+        return (
+            <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 px-5 py-12" dir="rtl">
+                <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/5 p-8 text-center text-white">
+                    <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/20 text-indigo-300"><ShieldCheck className="h-7 w-7" /></div>
+                    <h1 className="mt-5 text-2xl font-black">تم إنشاء حسابك بنجاح</h1>
+                    <p className="mt-3 text-slate-300">استمتع بفترة تجربة مجانية كاملة لمدة <strong className="text-white">48 ساعة</strong> على كل مزايا المنظومة.</p>
+                    <div className="mt-5 rounded-2xl border border-amber-400/20 bg-amber-500/10 p-4 text-sm text-amber-200">
+                        تنتهي التجربة في: <strong>{trial.expiresAt}</strong>
+                    </div>
+                    <div className="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-sm leading-relaxed text-slate-300">
+                        بعد انتهاء التجربة: أول اشتراك <strong className="text-emerald-300">900 ج.م</strong> تحويل فودافون كاش على الرقم
+                        <span dir="ltr" className="mx-2 font-black text-emerald-300">01034145441</span>
+                       ، ثم <strong>200 ج.م شهريًا</strong>.
+                    </div>
+                    <div className="mt-6 flex flex-wrap justify-center gap-3">
+                        <a href={`https://wa.me/201034145441?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer">
+                            <Button size="lg" className="h-12 gap-2 bg-emerald-600 hover:bg-emerald-500">
+                                <MessageCircle className="h-5 w-5" /> إرسال بيانات التفعيل عبر واتساب
+                            </Button>
+                        </a>
+                        <Button size="lg" variant="outline" className="h-12 border-white/20 bg-white/5 text-white hover:bg-white/10" onClick={() => router.push('/dashboard')}>
+                            دخول المنظومة
+                        </Button>
+                    </div>
+                    <p className="mt-5 text-xs text-slate-500">بيانات المنشأة والحساب تُرسل مع الطلب لتسريع التفعيل.</p>
+                </div>
+            </div>
+        );
+    }
 
     if (isCheckingAuth || currentUser) {
         return (

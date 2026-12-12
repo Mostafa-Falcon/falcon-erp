@@ -108,7 +108,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm min-w-0">
           <button
-            onClick={() => router.push('/')}
+            onClick={() => router.push('/dashboard')}
             className="hidden sm:inline text-slate-400 hover:text-primary dark:text-slate-500 dark:hover:text-primary transition-colors font-medium shrink-0 cursor-pointer"
           >
             الرئيسية

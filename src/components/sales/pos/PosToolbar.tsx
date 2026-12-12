@@ -63,7 +63,7 @@ export function PosToolbar({
  <div className="flex md:hidden items-center justify-between gap-1.5 w-full">
  {/* Home */}
  <Link
- href="/"
+ href="/dashboard"
  title="الرئيسية"
  className="w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shadow-xs transition-colors shrink-0 cursor-pointer"
  >
@@ -131,7 +131,7 @@ export function PosToolbar({
  <div className="hidden md:flex flex-nowrap items-center gap-2 overflow-x-auto custom-scrollbar min-w-max">
  {/* Home Icon Square Button */}
  <Link
- href="/"
+ href="/dashboard"
  title="الرئيسية"
  className="w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shadow-xs transition-colors shrink-0 cursor-pointer"
  >
