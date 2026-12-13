@@ -18,6 +18,8 @@ export interface Organization {
  activity_type?: string;
  subscription_tier?: SubscriptionTier | string; //'standard'|'vip_bronze'|'vip_silver'|'vip_gold'
  subscription_expires_at?: ISODateString | null;
+ subscription_status?: 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled' | string;
+ trial_ends_at?: ISODateString | null;
  tax_number?: string;
  commercial_reg_no?: string;
  currency: string; // e.g. EGP, SAR, USD
@@ -25,6 +27,9 @@ export interface Organization {
  email?: string;
  address?: string;
  logo_url?: string;
+ /** Optional tenant brand colors; validated as #RRGGBB before applying to CSS. */
+ brand_primary_color?: string;
+ brand_accent_color?: string;
  invoice_header?: string;
  invoice_footer?: string;
  transport_token?: string;

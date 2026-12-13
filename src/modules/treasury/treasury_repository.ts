@@ -203,6 +203,7 @@ export class TreasuryRepository {
  const vOut: FinancialVoucher = {
  id: vOutId,
  org_id: params.orgId,
+ branch_id: from.branch_id ?? null,
  voucher_no:`TR-OUT-${Date.now()}`,
  type:'payment',
  treasury_id: params.fromTreasuryId,
@@ -219,6 +220,7 @@ export class TreasuryRepository {
  const vIn: FinancialVoucher = {
  id: vInId,
  org_id: params.orgId,
+ branch_id: to.branch_id ?? null,
  voucher_no:`TR-IN-${Date.now()}`,
  type:'receipt',
  treasury_id: params.toTreasuryId,
@@ -423,6 +425,7 @@ export class TreasuryRepository {
  const voucher: FinancialVoucher = {
  id: voucherId,
  org_id: params.orgId,
+ branch_id: params.branchId ?? null,
  voucher_no: params.voucherNo,
  type: params.type,
  treasury_id: params.treasuryId,
@@ -485,6 +488,7 @@ export class TreasuryRepository {
  const voucher: FinancialVoucher = {
  id: voucherId,
  org_id: params.orgId,
+ branch_id: params.branchId ?? null,
  voucher_no: voucherNo,
  type: params.type,
  treasury_id: params.treasuryId,
@@ -542,10 +546,22 @@ export class TreasuryRepository {
  }): Promise<Expense> {
  const now = new Date().toISOString();
  const expenseId = uuidv4();
+ const [expenseTreasury, expenseCategory] = await Promise.all([
+  db.treasuries.get(params.treasuryId),
+  db.expense_categories.get(params.categoryId),
+ ]);
+ if (!expenseTreasury || expenseTreasury.org_id !== params.orgId || !expenseTreasury.is_active) {
+  throw new Error('الخزينة المختارة غير صالحة لهذه المنشأة.');
+ }
+ if (!expenseCategory || expenseCategory.org_id !== params.orgId || !expenseCategory.is_active) {
+  throw new Error('فئة المصروف غير صالحة لهذه المنشأة.');
+ }
+ if (!Number.isFinite(params.amount) || params.amount <= 0) throw new Error('قيمة المصروف يجب أن تكون أكبر من صفر.');
 
  const expense: Expense = {
  id: expenseId,
  org_id: params.orgId,
+ branch_id: expenseTreasury.branch_id ?? null,
  category_id: params.categoryId,
  treasury_id: params.treasuryId,
  shift_id: params.shiftId,
@@ -629,13 +645,17 @@ export class TreasuryRepository {
  const voucherNo = params.referenceNo ||`PAY-${String(count + 1).padStart(4,'0')}`;
 
  const contact = await db.contacts.get(params.contactId);
- if (!contact) throw new Error('جهة التعامل غير موجودة');
+ const paymentTreasury = await db.treasuries.get(params.treasuryId);
+ if (!contact || contact.org_id !== params.orgId) throw new Error('جهة التعامل غير موجودة ضمن المنشأة الحالية.');
+ if (!paymentTreasury || paymentTreasury.org_id !== params.orgId || !paymentTreasury.is_active) throw new Error('الخزينة المختارة غير صالحة لهذه المنشأة.');
+ if (!Number.isFinite(params.amount) || params.amount <= 0 || !Number.isFinite(params.discount || 0) || (params.discount || 0) < 0) throw new Error('قيمة السداد أو الخصم غير صالحة.');
 
- const totalSettled = params.amount + (params.discount || 0);
+ const totalSettled = roundMoney(params.amount + (params.discount || 0));
 
  const voucher: FinancialVoucher = {
  id: voucherId,
  org_id: params.orgId,
+ branch_id: paymentTreasury.branch_id ?? null,
  voucher_no: voucherNo,
  type:'payment',
  treasury_id: params.treasuryId,
@@ -754,13 +774,17 @@ export class TreasuryRepository {
  const voucherNo = params.referenceNo ||`RCV-${String(count + 1).padStart(4,'0')}`;
 
  const contact = await db.contacts.get(params.contactId);
- if (!contact) throw new Error('جهة التعامل غير موجودة');
+ const paymentTreasury = await db.treasuries.get(params.treasuryId);
+ if (!contact || contact.org_id !== params.orgId) throw new Error('جهة التعامل غير موجودة ضمن المنشأة الحالية.');
+ if (!paymentTreasury || paymentTreasury.org_id !== params.orgId || !paymentTreasury.is_active) throw new Error('الخزينة المختارة غير صالحة لهذه المنشأة.');
+ if (!Number.isFinite(params.amount) || params.amount <= 0 || !Number.isFinite(params.discount || 0) || (params.discount || 0) < 0) throw new Error('قيمة التحصيل أو الخصم غير صالحة.');
 
- const totalSettled = params.amount + (params.discount || 0);
+ const totalSettled = roundMoney(params.amount + (params.discount || 0));
 
  const voucher: FinancialVoucher = {
  id: voucherId,
  org_id: params.orgId,
+ branch_id: paymentTreasury.branch_id ?? null,
  voucher_no: voucherNo,
  type:'receipt',
  treasury_id: params.treasuryId,

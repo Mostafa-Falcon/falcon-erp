@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Falcon ERP — Logixa Digital Systems
 
-## Getting Started
+منظومة إدارة أعمال متعددة الأنشطة مبنية باستخدام Next.js 16 وReact وSupabase، مع طبقة تشغيل محلية ومزامنة للأجهزة.
 
-First, run the development server:
+## المتطلبات
+- Node.js 22 LTS (أو إصدار متوافق مع Next.js 16).
+- npm 10 أو أحدث.
+- مشروع Supabase مخصص للتطوير/الاختبار.
+
+## التشغيل المحلي
+1. انسخ `.env.example` إلى `.env.local`.
+2. أدخل `NEXT_PUBLIC_SUPABASE_URL` و`NEXT_PUBLIC_SUPABASE_ANON_KEY` الخاصة ببيئة التطوير.
+3. لا تضع `SUPABASE_SERVICE_ROLE_KEY` في أي متغير `NEXT_PUBLIC_*` ولا تشاركه أو ترفعه. استخدمه فقط في server-side runtime عند وجود حاجة موثقة.
+4. نفّذ:
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+افتح `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## فحوص ما قبل التسليم
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-## Learn More
+اختبارات المزامنة موجودة تحت `tests/sync/`. راجع تعليمات التشغيل الفعلية في تقارير المرحلة؛ لا تفترض نجاح الاختبارات لمجرد وجودها.
 
-To learn more about Next.js, take a look at the following resources:
+## بنية المشروع
+- `src/app/`: مسارات وواجهات Next.js App Router.
+- `src/components/`: مكونات واجهة مشتركة.
+- `src/core/`: قاعدة البيانات المحلية، الحالة، المزامنة، والثوابت.
+- `src/modules/`: منطق الأعمال والمستودعات.
+- `supabase/migrations/`: migrations مرتبة زمنيًا. لا تطبقها على الإنتاج دون مراجعة وموافقة ونسخة احتياطية.
+- `docs/adr/`: قرارات التصميم المعماري.
+- `docs/database/`: تدقيقات SQL وسكربتات يدوية غير تلقائية.
+- `docs/archive/`: تقارير وملفات تاريخية.
+- `ChatGPT/`: تعليمات وتسليمات ChatGPT وJarvis المحلي.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## نموذج الاشتراك المعتمد
+- تجربة مجانية لمدة 48 ساعة.
+- شهري: 900 جنيه رسوم تفعيل أول مرة، ثم 200 جنيه كل شهر.
+- سنوي: 3,000 جنيه مقدمًا لمدة 12 شهرًا، ثم 3,000 جنيه عند كل تجديد سنوي.
+- في مرحلة الإطلاق الأولى: التحويل إلى Vodafone Cash ومراجعة التفعيل يدويًا، دون بوابة دفع أو WhatsApp API مدفوعة.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## قواعد العمل
+اقرأ `AGENTS.md` و`CLAUDE.md` و`ChatGPT/README.md` قبل إجراء تغييرات واسعة. أمر مالك المشروع المباشر هو المرجع الأول. لا تنفذ commit أو push أو deploy أو تغييرات Production دون موافقة صريحة. لا تشارك ملفات `.env` أو بيانات العملاء.
 
-## Deploy on Vercel
+## Engineering handover (Phase 4)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Read `ChatGPT/README.md` before continuing work. The Phase 4 implementation adds the Logixa platform-admin foundation, subscription enforcement, Auth-to-tenant identity mapping, branch attribution for expenses/vouchers, tenant branding storage/printing, safer payroll approval and payment, and a local integrity diagnostics page.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Database warning:** `supabase/migrations/202612140000_31_platform_subscriptions_trial_enforcement.sql` has not been applied. Run `docs/database/manual-scripts/preflight_phase4_readonly.sql` and validate on staging first. Never apply it to production without Mostafa's explicit approval.
+
+Platform admin bootstrap instructions are in `docs/database/manual-scripts/bootstrap_platform_admin.sql`.

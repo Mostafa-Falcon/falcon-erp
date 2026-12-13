@@ -36,6 +36,7 @@ export class SettingsRepository {
  await db.organizations.put(updated);
  await SyncQueueManager.enqueue('organizations', orgId,'update', updated);
  });
+ if (typeof window !== 'undefined') window.dispatchEvent(new Event('falcon:organization-updated'));
  }
 
  /**
@@ -128,7 +129,7 @@ export class SettingsRepository {
  if (!perms.canManageBranches) {
  throw new Error(
  perms.reasonIfBlocked ||
-'إنشاء وإضافة فروع جديدة غير متاح في الحساب القياسي والتجريبي (متاح ترقيته لباقات VIP عبر لوحة التحكم).'
+'إنشاء الفروع متاح ضمن الاشتراك المدفوع؛ يرجى مراجعة حالة الاشتراك أو التواصل مع Logixa.'
  );
  }
  }

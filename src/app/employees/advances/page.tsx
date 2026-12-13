@@ -207,8 +207,8 @@ export default function AdvancesPage() {
  };
 
  const handleDelete = async (advance: EmployeeAdvance) => {
- if (advance.status ==='paid') {
- toast.error('لا يمكن حذف طلب تم صرفه.');
+ if (['approved', 'paid', 'deducted_from_salary'].includes(advance.status)) {
+ toast.error('لا يمكن حذف طلب معتمد أو مصروف أو مخصوم من الراتب.');
  return;
  }
  if (!confirm('هل أنت متأكد من حذف هذا الطلب؟')) return;
@@ -488,7 +488,7 @@ export default function AdvancesPage() {
  </Button>
  </>
  )}
- {advance.status ==='approved'&& (
+ {advance.status === 'approved' && advance.adjustment_type !== 'deduction' && (
  <Button
  onClick={() => openPayDialog(advance)}
  size="sm"

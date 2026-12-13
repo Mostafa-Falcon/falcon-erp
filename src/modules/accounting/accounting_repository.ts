@@ -3,6 +3,7 @@ import { supabase } from '@/core/supabase/supabase_client';
 import { SyncQueueManager } from '@/core/sync/sync_queue_manager';
 import { v4 as uuidv4 } from 'uuid';
 import type { Account, JournalEntry, JournalEntryLine, JournalEntryType, Treasury } from '@/types';
+import { roundMoney } from '@/lib/decimal';
 
 /**
  * 🦅 FALCON UNIVERSAL ERP - ACCOUNTING REPOSITORY
@@ -22,6 +23,7 @@ export const NATIVE_ACCOUNT_CODES = {
 	CASH: '1110',
 	BANK: '1120',
 	RECEIVABLES: '1130', // العملاء
+	EMPLOYEE_ADVANCES: '1132', // سلف الموظفين المستحقة
 	INVENTORY: '1140', // مخزون السلع
 	FIXED_ASSETS: '1210', // أصول ثابتة
 	SUPPLIERS: '2110', // الموردون
@@ -110,6 +112,15 @@ export const DEFAULT_CHART_OF_ACCOUNTS: Array<{
 		code: '1131',
 		name: 'مديونية صاحب المنشأة',
 		name_en: 'Owner Receivable',
+		parent_code: '1100',
+		type: 'asset',
+		account_type: 'leaf',
+		system_flag: true
+	},
+	{
+		code: '1132',
+		name: 'سلف الموظفين المستحقة',
+		name_en: 'Employee Advances Receivable',
 		parent_code: '1100',
 		type: 'asset',
 		account_type: 'leaf',
@@ -384,23 +395,27 @@ export class AccountingRepository {
 	 * journal_entries / journal_entry_lines / accounts / app_settings / sync_queue.
 	 */
 	public static async journalizeInline(input: JournalizeInput): Promise<JournalEntry> {
-		const lines = input.lines.filter(
-			(l) => l.account_id && ((l.debit ?? 0) !== 0 || (l.credit ?? 0) !== 0)
-		);
-		if (lines.length < 2) {
-			throw new Error('Journal entry must have at least 2 non-zero lines');
+		// Normalize every line to the currency's minor unit before validation.
+		// Comparing integer piastres avoids float-tolerance gaps that can hide a one-piaster imbalance.
+		const lines = input.lines
+			.filter((line) => line.account_id && ((line.debit ?? 0) !== 0 || (line.credit ?? 0) !== 0))
+			.map((line) => ({ ...line, debit: roundMoney(line.debit ?? 0), credit: roundMoney(line.credit ?? 0) }));
+		if (lines.length < 2) throw new Error('Journal entry must have at least 2 non-zero lines');
+		for (const line of lines) {
+			if (!Number.isFinite(line.debit) || !Number.isFinite(line.credit) || line.debit < 0 || line.credit < 0) {
+				throw new Error('Journal entry lines must contain finite, non-negative amounts');
+			}
+			if (line.debit > 0 && line.credit > 0) {
+				throw new Error('A journal line cannot contain both debit and credit');
+			}
 		}
-
-		const totalDebit = lines.reduce((sum, l) => sum + (l.debit ?? 0), 0);
-		const totalCredit = lines.reduce((sum, l) => sum + (l.credit ?? 0), 0);
-		if (Math.abs(totalDebit - totalCredit) > 0.001) {
-			throw new Error(
-				`Journal entry is not balanced (debit ${totalDebit} <> credit ${totalCredit})`
-			);
+		const debitMinor = lines.reduce((sum, line) => sum + Math.round(line.debit * 100), 0);
+		const creditMinor = lines.reduce((sum, line) => sum + Math.round(line.credit * 100), 0);
+		if (debitMinor !== creditMinor) {
+			throw new Error(`Journal entry is not balanced (debit ${roundMoney(debitMinor / 100)} <> credit ${roundMoney(creditMinor / 100)})`);
 		}
-		if (totalDebit <= 0) {
-			throw new Error('Journal entry total must be greater than zero');
-		}
+		if (debitMinor <= 0) throw new Error('Journal entry total must be greater than zero');
+		const totalDebit = roundMoney(debitMinor / 100);
 
 		const now = new Date().toISOString();
 		const entryId = uuidv4();
@@ -440,15 +455,14 @@ export class AccountingRepository {
 		for (const line of lineRecords) {
 			const acc = await db.accounts.get(line.account_id);
 			if (acc) {
-				acc.current_balance =
-					Math.round((acc.current_balance + line.debit - line.credit) * 100) / 100;
+				acc.current_balance = roundMoney(acc.current_balance + line.debit - line.credit);
 				acc.updated_at = now;
 				acc.sync_status = 'pending';
 				await db.accounts.put(acc);
 				await SyncQueueManager.enqueueDelta(
 					'accounts',
 					acc.id,
-					{ current_balance: Math.round((line.debit - line.credit) * 100) / 100 },
+					{ current_balance: roundMoney(line.debit - line.credit) },
 					{}
 				);
 			}
@@ -1059,6 +1073,7 @@ export class AccountingRepository {
 		date: string;
 		amount: number;
 		description: string;
+		adjustmentType: 'advance_salary' | 'loan' | 'bonus' | 'allowance';
 		treasuryId: string;
 		userId?: string | null;
 	}): Promise<void> {
@@ -1086,7 +1101,7 @@ export class AccountingRepository {
 
 	/**
 	 * Posts a cash advance / loan / bonus payment to an employee.
-	 * - Dr Payroll & Salaries (5301) / Cr Cash or Bank.
+	 * - Dr Employee Advances (1132) for loans/advances, or Payroll Expense (5301) for bonuses/allowances.
 	 */
 	public static async postEmployeeAdvancePayment(params: {
 		orgId: string;
@@ -1095,6 +1110,7 @@ export class AccountingRepository {
 		date: string;
 		amount: number;
 		description: string;
+		adjustmentType: 'advance_salary' | 'loan' | 'bonus' | 'allowance';
 		treasuryId: string;
 		userId?: string | null;
 	}): Promise<void> {
@@ -1103,7 +1119,7 @@ export class AccountingRepository {
 
 		const treasury = await db.treasuries.get(params.treasuryId);
 		const cashAccount = await this.resolveTreasuryAccountId(params.orgId, treasury);
-		const salaries = await this.accountId(params.orgId, NATIVE_ACCOUNT_CODES.PAYROLL_SALARIES);
+		const debitAccount = await this.accountId(params.orgId, params.adjustmentType === 'loan' || params.adjustmentType === 'advance_salary' ? NATIVE_ACCOUNT_CODES.EMPLOYEE_ADVANCES : NATIVE_ACCOUNT_CODES.PAYROLL_SALARIES);
 
 		await this.journalize({
 			org_id: params.orgId,
@@ -1114,7 +1130,7 @@ export class AccountingRepository {
 			reference_type: 'advance',
 			reference_id: params.referenceId,
 			lines: [
-				{ account_id: salaries, debit: params.amount, credit: 0 },
+				{ account_id: debitAccount, debit: params.amount, credit: 0 },
 				{ account_id: cashAccount, debit: 0, credit: params.amount }
 			],
 			created_by: params.userId

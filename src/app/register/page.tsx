@@ -26,6 +26,8 @@ export default function RegisterPage() {
     const { currentUser, setCurrentUser } = useSessionStore();
 
     const [fullName, setFullName] = useState('');
+    const [orgName, setOrgName] = useState('');
+    const [phone, setPhone] = useState('');
     const [email, setEmail] = useState('');
     const [activityType, setActivityType] = useState('mobile_shop');
     const [enableInstallments, setEnableInstallments] = useState(true);
@@ -109,8 +111,13 @@ export default function RegisterPage() {
             return;
         }
 
-        if (password.length < 4) {
-            toast.error('كلمة المرور يجب ألا تقل عن 4 خانات.');
+        if (!phone.trim()) {
+            toast.error('رقم الهاتف مطلوب لاستكمال بيانات المنشأة والتفعيل.');
+            return;
+        }
+
+        if (password.length < 8) {
+            toast.error('كلمة المرور يجب ألا تقل عن 8 خانات.');
             return;
         }
 
@@ -129,17 +136,20 @@ export default function RegisterPage() {
             const transportToken = generateOrgTransportToken();
 
             // Derive clean organization name from owner's name
-            const derivedOrgName = `مؤسسة ${fullName.trim()}`;
+            const derivedOrgName = orgName.trim() || `مؤسسة ${fullName.trim()}`;
 
-            // Trial Expiration Date: 7 days from now
-            const trialExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+            // Trial Expiration Date: 48 hours from now
+            const trialExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
-            // 1. Organization Record (Default: 7-Day Demo Trial Mode)
+            // 1. Organization Record (Default: 48-Hour Demo Trial Mode)
             const newOrg: Organization = {
                 id: orgId,
                 name: derivedOrgName,
                 activity_type: activityType,
+                phone: phone.trim(),
                 subscription_tier: 'trial',
+                subscription_status: 'trial',
+                trial_ends_at: trialExpiresAt,
                 subscription_expires_at: trialExpiresAt,
                 currency: 'EGP',
                 transport_token: transportToken,
@@ -200,7 +210,8 @@ export default function RegisterPage() {
                 username: email.split('@')[0] || 'admin',
                 full_name: fullName.trim(),
                 email: email.trim(),
-                role: 'super_admin', // Organization Owner
+                phone: phone.trim(),
+                role: 'owner', // Business owner; platform administration is a separate permission.
                 pin_code_hash: password.trim(),
                 is_active: true,
                 created_at: now,
@@ -282,13 +293,14 @@ export default function RegisterPage() {
 
                     // 2. Provision in cloud database via backend admin API route
                     try {
-                        await fetch('/api/auth/register-user', {
+                        const provisionResponse = await fetch('/api/auth/register-user', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 email: email.trim(),
                                 password: password.trim(),
                                 fullName: fullName.trim(),
+                                phone: phone.trim(),
                                 orgId,
                                 orgName: derivedOrgName,
                                 activityType,
@@ -297,11 +309,15 @@ export default function RegisterPage() {
                                 warehouseId,
                                 treasuryId,
                                 userId,
-                                role: 'super_admin',
                             }),
                         });
+                        const provisionResult = await provisionResponse.json().catch(() => ({}));
+                        if (!provisionResponse.ok) {
+                            throw new Error(provisionResult.error || 'تعذر إنشاء الحساب السحابي. لم يتم تأكيد التسجيل.');
+                        }
                     } catch (apiErr) {
-                        console.warn('Backend auth registration error:', apiErr);
+                        console.error('Backend auth registration failed:', apiErr);
+                        throw apiErr;
                     }
 
                     // 3. Direct client fallback upsert (strip offline-only sync_status)
@@ -323,7 +339,7 @@ export default function RegisterPage() {
                             options: {
                                 data: {
                                     full_name: fullName.trim(),
-                                    role: 'super_admin',
+                                    role: 'owner',
                                     org_id: orgId,
                                 },
                             },
@@ -354,7 +370,7 @@ export default function RegisterPage() {
     };
 
     if (trial) {
-        const waText = `طلب تفعيل حساب Falcon ERP\n\nالمنشأة: ${trial.orgName}\nالبريد الإلكتروني: ${trial.email}\nانتهاء التجربة المجانية: ${trial.expiresAt}\n\nأرغب في تفعيل الحساب بعد انتهاء فترة التجربة.`;
+        const waText = `طلب تفعيل حساب Falcon ERP\n\nالمنشأة: ${trial.orgName}\nالبريد الإلكتروني: ${trial.email}\nانتهاء التجربة المجانية: ${trial.expiresAt}\n\nأرغب في تفعيل الحساب بعد انتهاء فترة التجربة.\n\nالباقة الشهرية: 900 جنيه رسوم تفعيل أول مرة ثم 200 جنيه شهريًا.\nالباقة السنوية: 3,000 جنيه مقدمًا لمدة 12 شهرًا، ثم 3,000 جنيه عند التجديد السنوي.`;
         return (
             <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 px-5 py-12" dir="rtl">
                 <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/5 p-8 text-center text-white">
@@ -365,9 +381,7 @@ export default function RegisterPage() {
                         تنتهي التجربة في: <strong>{trial.expiresAt}</strong>
                     </div>
                     <div className="mt-4 rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-sm leading-relaxed text-slate-300">
-                        بعد انتهاء التجربة: أول اشتراك <strong className="text-emerald-300">900 ج.م</strong> تحويل فودافون كاش على الرقم
-                        <span dir="ltr" className="mx-2 font-black text-emerald-300">01034145441</span>
-                       ، ثم <strong>200 ج.م شهريًا</strong>.
+                        بعد انتهاء التجربة يمكنك اختيار إحدى الباقتين: <strong className="text-amber-200">شهري: 900 ج.م رسوم تفعيل أول مرة ثم 200 ج.م شهريًا</strong>، أو <strong className="text-amber-200">سنوي: 3,000 ج.م لمدة 12 شهرًا</strong>. التحويل عبر فودافون كاش على <span dir="ltr" className="mx-1 font-black text-emerald-300">01034145441</span>.
                     </div>
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
                         <a href={`https://wa.me/201034145441?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer">
@@ -485,6 +499,39 @@ export default function RegisterPage() {
                                         required
                                         className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
                                         icon={<UserIcon className="w-4 h-4 text-slate-400" />}
+                                    />
+                                </div>
+
+                                {/* Organization Name */}
+                                <div className="space-y-1">
+                                    <Label htmlFor="orgName" className="block text-slate-700 dark:text-slate-300 font-bold text-xs text-right">
+                                        اسم المنشأة
+                                    </Label>
+                                    <Input
+                                        id="orgName"
+                                        type="text"
+                                        value={orgName}
+                                        onChange={(e) => setOrgName(e.target.value)}
+                                        placeholder="مثال: مؤسسة Falcon للتجارة"
+                                        required
+                                        className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
+                                        icon={<Store className="w-4 h-4 text-slate-400" />}
+                                    />
+                                </div>
+
+                                {/* Contact Phone */}
+                                <div className="space-y-1">
+                                    <Label htmlFor="phone" className="block text-slate-700 dark:text-slate-300 font-bold text-xs text-right">
+                                        رقم الهاتف / واتساب
+                                    </Label>
+                                    <Input
+                                        id="phone"
+                                        type="tel"
+                                        value={phone}
+                                        onChange={(e) => setPhone(e.target.value)}
+                                        placeholder="01xxxxxxxxx"
+                                        required
+                                        className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
                                     />
                                 </div>
 

@@ -7,6 +7,7 @@ export async function POST(req: Request) {
 			email,
 			password,
 			fullName,
+			phone,
 			orgId,
 			orgName,
 			activityType = 'retail',
@@ -14,8 +15,7 @@ export async function POST(req: Request) {
 			branchId,
 			warehouseId,
 			treasuryId,
-			userId,
-			role = 'super_admin'
+			userId
 		} = await req.json();
 
 		if (!email || !password) {
@@ -25,11 +25,18 @@ export async function POST(req: Request) {
 			);
 		}
 
-		const cleanEmail = email.trim().toLowerCase();
-		const cleanPassword = password.trim();
+		const role = 'owner'; // Public signup can create a tenant owner only; platform admins are provisioned separately.
+		const cleanEmail = String(email).trim().toLowerCase();
+		const cleanPassword = String(password).trim();
+		const isUuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanPassword.length < 8 ||
+			!isUuid(orgId) || !isUuid(branchId) || !isUuid(warehouseId) || !isUuid(treasuryId) || !isUuid(userId) ||
+			typeof transportToken !== 'string' || transportToken.length < 32) {
+			return NextResponse.json({ error: 'بيانات التسجيل غير مكتملة أو غير صالحة.' }, { status: 400 });
+		}
 		const cleanFullName = fullName?.trim() || 'مدير النظام';
 		const now = new Date().toISOString();
-		const trialExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+		const trialExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
 		const supabaseAdmin = createAdminClient();
 
@@ -50,59 +57,61 @@ export async function POST(req: Request) {
 		});
 
 		if (authError) {
-			// If user already exists in auth.users, update the password to ensure consistency
+			// A public signup request must NEVER reset an existing account password.
+			// Existing accounts require the authenticated password-reset flow.
 			if (
-				authError.message.includes('already registered') ||
-				authError.message.includes('already exists')
+				authError.message.toLowerCase().includes('already registered') ||
+				authError.message.toLowerCase().includes('already exists')
 			) {
-				const { data: existingUsers } = await supabaseAdmin.auth.admin.listUsers();
-				const existing = existingUsers?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
-				if (existing) {
-					authUserId = existing.id;
-					await supabaseAdmin.auth.admin.updateUserById(existing.id, {
-						password: cleanPassword,
-						email_confirm: true,
-						user_metadata: {
-							full_name: cleanFullName,
-							org_id: orgId || '',
-							role: role,
-							account_type: 'business_owner',
-							activity_type: activityType,
-							subscription_tier: 'trial'
-						}
-					});
-				}
-			} else {
-				console.warn('[register-user] auth.admin.createUser error:', authError.message);
+				return NextResponse.json(
+					{ error: 'هذا البريد مسجل بالفعل. استخدم تسجيل الدخول أو استعادة كلمة المرور.' },
+					{ status: 409 }
+				);
 			}
+			console.error('[register-user] auth.admin.createUser failed:', authError.message);
+			return NextResponse.json({ error: 'تعذر إنشاء حساب الدخول الآمن.' }, { status: 502 });
 		} else if (authData?.user) {
 			authUserId = authData.user.id;
+		} else {
+			return NextResponse.json({ error: 'لم يتم إنشاء حساب الدخول.' }, { status: 502 });
 		}
 
-		// 2. Populate public.organizations if orgId is provided (Default: 7-Day Trial)
+		// 2. The public registration RPC creates the empty organization first.
+		// Bind this provisioning request to that one-time transport token; never overwrite an existing tenant by ID alone.
 		if (orgId) {
-			const { error: orgErr } = await supabaseAdmin.from('organizations').upsert(
+			const { data: precreatedOrg, error: precheckError } = await supabaseAdmin
+				.from('organizations').select('id, transport_token, created_at, subscription_status').eq('id', orgId).maybeSingle();
+			const { count: existingUsers, error: usersCheckError } = await supabaseAdmin.from('users').select('id', { count: 'exact', head: true }).eq('org_id', orgId);
+			const recentlyCreated = precreatedOrg?.created_at && (Date.now() - new Date(precreatedOrg.created_at).getTime()) <= 10 * 60 * 1000;
+			if (precheckError || usersCheckError || !precreatedOrg || !recentlyCreated || existingUsers !== 0 || !transportToken || precreatedOrg.transport_token !== transportToken || precreatedOrg.subscription_status !== 'trial') {
+				await supabaseAdmin.auth.admin.deleteUser(authUserId);
+				return NextResponse.json({ error: 'تعذر التحقق من طلب إنشاء المنشأة. أعد التسجيل من صفحة إنشاء الحساب.' }, { status: 403 });
+			}
+			const { error: orgErr } = await supabaseAdmin.from('organizations').update(
 				{
-					id: orgId,
 					name: orgName || `مؤسسة ${cleanFullName}`,
 					currency: 'EGP',
 					activity_type: activityType,
+					phone: phone?.trim() || null,
 					subscription_tier: 'trial',
+					subscription_status: 'trial',
+					trial_ends_at: trialExpiresAt,
 					subscription_expires_at: trialExpiresAt,
 					transport_token: transportToken || '',
 					is_active: true,
-					created_at: now,
 					updated_at: now
-				},
-				{ onConflict: 'id' }
-			);
+				}
+			).eq('id', orgId).eq('transport_token', transportToken);
 			if (orgErr) {
-				console.error('[register-user] organization upsert error:', orgErr.message);
+				console.error('[register-user] organization update error:', orgErr.message);
+				await supabaseAdmin.from('organizations').delete().eq('id', orgId).eq('transport_token', transportToken);
+				await supabaseAdmin.auth.admin.deleteUser(authUserId);
+				return NextResponse.json({ error: 'تعذر تجهيز بيانات المنشأة. أعد التسجيل أو تواصل مع الدعم.' }, { status: 500 });
 			}
 
 			// 3. Populate public.branches
 			if (branchId) {
-				const { error: branchErr } = await supabaseAdmin.from('branches').upsert(
+				const { error: branchErr } = await supabaseAdmin.from('branches').insert(
 					{
 						id: branchId,
 						org_id: orgId,
@@ -113,16 +122,18 @@ export async function POST(req: Request) {
 						created_at: now,
 						updated_at: now
 					},
-					{ onConflict: 'id' }
 				);
 				if (branchErr) {
-					console.error('[register-user] branch upsert error:', branchErr.message);
+					console.error('[register-user] branch insert error:', branchErr.message);
+					await supabaseAdmin.from('organizations').delete().eq('id', orgId).eq('transport_token', transportToken);
+					await supabaseAdmin.auth.admin.deleteUser(authUserId);
+					return NextResponse.json({ error: 'تعذر إنشاء الفرع الرئيسي. أعد التسجيل أو تواصل مع الدعم.' }, { status: 500 });
 				}
 			}
 
 			// 4. Populate public.warehouses
 			if (warehouseId && branchId) {
-				const { error: whErr } = await supabaseAdmin.from('warehouses').upsert(
+				const { error: whErr } = await supabaseAdmin.from('warehouses').insert(
 					{
 						id: warehouseId,
 						org_id: orgId,
@@ -134,16 +145,18 @@ export async function POST(req: Request) {
 						created_at: now,
 						updated_at: now
 					},
-					{ onConflict: 'id' }
 				);
 				if (whErr) {
-					console.error('[register-user] warehouse upsert error:', whErr.message);
+					console.error('[register-user] warehouse insert error:', whErr.message);
+					await supabaseAdmin.from('organizations').delete().eq('id', orgId).eq('transport_token', transportToken);
+					await supabaseAdmin.auth.admin.deleteUser(authUserId);
+					return NextResponse.json({ error: 'تعذر إنشاء المخزن الرئيسي. أعد التسجيل أو تواصل مع الدعم.' }, { status: 500 });
 				}
 			}
 
 			// 5. Populate public.treasuries
 			if (treasuryId && branchId) {
-				const { error: trErr } = await supabaseAdmin.from('treasuries').upsert(
+				const { error: trErr } = await supabaseAdmin.from('treasuries').insert(
 					{
 						id: treasuryId,
 						org_id: orgId,
@@ -157,16 +170,18 @@ export async function POST(req: Request) {
 						created_at: now,
 						updated_at: now
 					},
-					{ onConflict: 'id' }
 				);
 				if (trErr) {
-					console.error('[register-user] treasury upsert error:', trErr.message);
+					console.error('[register-user] treasury insert error:', trErr.message);
+					await supabaseAdmin.from('organizations').delete().eq('id', orgId).eq('transport_token', transportToken);
+					await supabaseAdmin.auth.admin.deleteUser(authUserId);
+					return NextResponse.json({ error: 'تعذر إنشاء الخزينة الرئيسية. أعد التسجيل أو تواصل مع الدعم.' }, { status: 500 });
 				}
 			}
 
 			// 6. Populate public.users
 			const finalUserId = userId || authUserId || crypto.randomUUID();
-			const { error: userErr } = await supabaseAdmin.from('users').upsert(
+			const { error: userErr } = await supabaseAdmin.from('users').insert(
 				{
 					id: finalUserId,
 					org_id: orgId,
@@ -174,16 +189,19 @@ export async function POST(req: Request) {
 					username: cleanEmail.split('@')[0] || 'admin',
 					full_name: cleanFullName,
 					email: cleanEmail,
+					phone: phone?.trim() || null,
 					role: role,
 					pin_code_hash: cleanPassword,
 					is_active: true,
 					created_at: now,
 					updated_at: now
-				},
-				{ onConflict: 'id' }
+				}
 			);
 			if (userErr) {
-				console.error('[register-user] user upsert error:', userErr.message);
+				console.error('[register-user] user insert error:', userErr.message);
+				await supabaseAdmin.from('organizations').delete().eq('id', orgId).eq('transport_token', transportToken);
+				await supabaseAdmin.auth.admin.deleteUser(authUserId);
+				return NextResponse.json({ error: 'تعذر إنشاء حساب مالك المنشأة. أعد التسجيل أو تواصل مع الدعم.' }, { status: 500 });
 			}
 		}
 

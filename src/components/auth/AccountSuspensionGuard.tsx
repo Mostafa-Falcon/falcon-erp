@@ -73,11 +73,14 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
       let reason = '';
       let type: SuspensionType = 'trial_pending';
 
-      const localExpiresAt = localOrg?.subscription_expires_at;
-      const localIsExpired = localExpiresAt ? new Date(localExpiresAt) < new Date() : false;
       const isTrial = (localOrg?.subscription_tier || 'trial') === 'trial';
+      const localExpiresAt = isTrial
+        ? (localOrg?.trial_ends_at || localOrg?.subscription_expires_at)
+        : localOrg?.subscription_expires_at;
+      const localIsExpired = !localExpiresAt || new Date(localExpiresAt) <= new Date();
+      const localStatusBlocked = ['suspended', 'cancelled', 'past_due'].includes(localOrg?.subscription_status || '');
 
-      if (localOrg && localOrg.is_active === false) {
+      if (localOrg && (localOrg.is_active === false || localStatusBlocked)) {
         suspended = true;
         if (isTrial) {
           type = 'trial_pending';
@@ -93,7 +96,7 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
       } else if (localIsExpired) {
         suspended = true;
         type = 'trial_expired';
-        reason = 'انتهت فترة التجربة المجانية (7 أيام) أو اشتراك المنشأة. يرجى التواصل معنا عبر الواتساب لاختيار باقة الاشتراك وتفعيل حسابك.';
+        reason = 'انتهت فترة التجربة المجانية (48 ساعة) أو اشتراك المنشأة. يرجى التواصل معنا عبر الواتساب لاختيار باقة الاشتراك وتفعيل حسابك.';
       }
 
       setIsSuspended(suspended);
@@ -105,29 +108,37 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
         try {
           const { data: cloudOrg, error: orgErr } = await supabase
             .from('organizations')
-            .select('is_active, name, subscription_tier, subscription_expires_at')
+            .select('is_active, name, subscription_tier, subscription_status, subscription_expires_at, trial_ends_at')
             .eq('id', currentUser.org_id)
             .maybeSingle();
 
+          let cloudIsExpired = false;
+          let cloudStatusBlocked = false;
           if (!orgErr && cloudOrg) {
             if (cloudOrg.name) setOrgName(cloudOrg.name);
             if (cloudOrg.subscription_tier) setSubTier(cloudOrg.subscription_tier);
 
-            const effectiveExpiresAt = cloudOrg.subscription_expires_at || localExpiresAt;
-            const cloudIsExpired = effectiveExpiresAt ? new Date(effectiveExpiresAt) < new Date() : false;
             const cloudIsTrial = (cloudOrg.subscription_tier || 'trial') === 'trial';
+            const effectiveExpiresAt = cloudIsTrial
+              ? (cloudOrg.trial_ends_at || cloudOrg.subscription_expires_at)
+              : cloudOrg.subscription_expires_at;
+            cloudIsExpired = !effectiveExpiresAt || new Date(effectiveExpiresAt) <= new Date();
+            cloudStatusBlocked = ['suspended', 'cancelled', 'past_due'].includes(cloudOrg.subscription_status || '');
 
             // Synchronize Dexie with cloud
             if (localOrg) {
               await db.organizations.update(currentUser.org_id, {
                 is_active: cloudOrg.is_active ?? localOrg.is_active ?? true,
                 subscription_tier: cloudOrg.subscription_tier || localOrg.subscription_tier || 'trial',
-                subscription_expires_at: cloudOrg.subscription_expires_at || localOrg.subscription_expires_at,
+                subscription_expires_at: cloudOrg.subscription_expires_at || null,
+                trial_ends_at: cloudOrg.trial_ends_at || null,
+                subscription_status: cloudOrg.subscription_status || localOrg.subscription_status,
                 updated_at: new Date().toISOString(),
               });
+              window.dispatchEvent(new Event('falcon:organization-updated'));
             }
 
-            if (cloudOrg.is_active === false) {
+            if (cloudOrg.is_active === false || cloudStatusBlocked) {
               setIsSuspended(true);
               if (cloudIsTrial) {
                 setSuspensionType('trial_pending');
@@ -142,7 +153,7 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
             if (cloudIsExpired) {
               setIsSuspended(true);
               setSuspensionType('trial_expired');
-              setSuspensionReason('انتهت فترة التجربة المجانية (7 أيام) أو اشتراك المنشأة. يرجى التواصل معنا عبر الواتساب لاختيار باقة الاشتراك وتفعيل حسابك.');
+              setSuspensionReason('انتهت فترة التجربة المجانية (48 ساعة) أو اشتراك المنشأة. يرجى التواصل معنا عبر الواتساب لاختيار باقة الاشتراك وتفعيل حسابك.');
               return;
             }
           }
@@ -169,8 +180,8 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
             }
           }
 
-          // If active and NOT expired in both local and cloud
-          if (cloudOrg?.is_active && (cloudUser?.is_active ?? true) && !localIsExpired) {
+          // Cloud is authoritative; repair stale local trial/subscription metadata when the cloud is valid.
+          if (cloudOrg?.is_active && !cloudStatusBlocked && !cloudIsExpired && (cloudUser?.is_active ?? true)) {
             setIsSuspended(false);
             setSuspensionReason('');
           }
@@ -220,9 +231,9 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
   };
 
   const handleCopyNumber = () => {
-    navigator.clipboard.writeText('01116603371');
+    navigator.clipboard.writeText('01034145441');
     setCopiedNumber(true);
-    toast.success('تم نسخ رقم الواتساب: 01116603371');
+    toast.success('تم نسخ رقم الواتساب: 01034145441');
     setTimeout(() => setCopiedNumber(false), 2500);
   };
 
@@ -242,7 +253,8 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
     const userName = currentUser?.full_name || currentUser?.username || 'صاحب المنشأة';
 
     const whatsappMessage = encodeURIComponent(
-      `مرحباً شركة لوجيسكا، أود تفعيل حساب منشأتي (${cleanOrgName}) في Falcon ERP.\nاسم المستخدم: ${currentUser?.username || currentUser?.email || ''}\nرقم الهاتف: ${currentUser?.phone || ''}`
+      `مرحباً Logixa Digital Systems، أطلب تفعيل حساب منشأتي في Falcon ERP.\nاسم المنشأة: ${cleanOrgName}\nاسم صاحب الحساب: ${userName}\nالبريد الإلكتروني: ${currentUser?.email || ''}\nاسم المستخدم: ${currentUser?.username || ''}\nرقم الهاتف: ${currentUser?.phone || 'يرجى التواصل معي'}
+الباقة المطلوبة: 900 جنيه رسوم تفعيل أول مرة + 200 جنيه شهريًا أو 3000 جنيه سنويًا.`
     );
 
     return (
@@ -304,7 +316,7 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
             <p className="text-2xs sm:text-xs font-medium text-slate-300 leading-relaxed px-1">
               {suspensionReason ||
                 (isTrialBarrier
-                  ? 'انتهت فترة التجربة المجانية (7 أيام) أو اشتراك المنشأة. يرجى التواصل معنا عبر الواتساب لتفعيل حسابك.'
+                  ? 'انتهت فترة التجربة المجانية (48 ساعة) أو اشتراك المنشأة. يرجى التواصل معنا عبر الواتساب لتفعيل حسابك.'
                   : 'تم تعليق وصول المنشأة بالكامل من قبل إدارة المنظومة.')}
             </p>
           </div>
@@ -351,14 +363,14 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
           <div className="space-y-2 sm:space-y-2.5 pt-0.5">
             {/* Primary WhatsApp Action */}
             <a
-              href={`https://wa.me/201116603371?text=${whatsappMessage}`}
+              href={`https://wa.me/201034145441?text=${whatsappMessage}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition-all transform active:scale-98 cursor-pointer"
             >
               <MessageSquare className="w-4 h-4 fill-current shrink-0" />
               <span>تفعيل الحساب عبر الواتساب</span>
-              <span className="font-mono text-2xs bg-black/25 px-1.5 py-0.5 rounded-md shrink-0">01116603371</span>
+              <span className="font-mono text-2xs bg-black/25 px-1.5 py-0.5 rounded-md shrink-0">01034145441</span>
               <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
             </a>
 

@@ -1,7 +1,7 @@
 /**
  * 🦅 Logixa Falcon ERP - Organization Subscription Tier Profiles & Permission Hierarchy
  * Manages organization account classification:
- * 1. trial -> 7-Day Demo Trial Mode (حساب تجريبي ⏳)
+ * 1. trial -> 48-Hour Demo Trial Mode (حساب تجريبي ⏳)
  * 2. standard -> Standard Business Plan (اشتراك منشأة قياسي 🏢)
  * 3. vip_bronze -> VIP Bronze Tier (VIP برونز 🥉)
  * 4. vip_silver -> VIP Silver Tier (VIP سيلفر 🥈)
@@ -28,16 +28,16 @@ export interface SubscriptionProfile {
 export const SUBSCRIPTION_PROFILES: Record<string, SubscriptionProfile> = {
  trial: {
  id:'trial',
- nameAr:'حساب تجريبي (7 أيام)',
- nameEn:'7-Day Full Trial',
- badgeName:'حساب تجريبي (7 أيام) ⏳',
+ nameAr:'حساب تجريبي (48 ساعة)',
+ nameEn:'48-Hour Full Trial',
+ badgeName:'حساب تجريبي (48 ساعة) ⏳',
  icon:'⏳',
  isVip: false,
  badgeStyle:'bg-rose-500/15 text-rose-700 border-rose-500/30 dark:bg-rose-500/20 dark:text-rose-400 font-black',
  cardStyle:'border-rose-300 dark:border-rose-800 bg-gradient-to-br from-rose-50/60 via-white to-pink-50/30 dark:from-rose-950/20 dark:via-[#131b2e] dark:to-rose-900/10 shadow-xs',
  gradientText:'text-rose-600 dark:text-rose-400 font-black',
  glowEffect:'ring-1 ring-rose-400/30',
- description:'حساب تجريبي شامل لجميع ميزات وإمكانيات النظام لمدة 7 أيام.',
+ description:'حساب تجريبي شامل لجميع ميزات وإمكانيات النظام لمدة 48 ساعة.',
  maxUsers:'جميع المستخدمين والأنشطة',
  maxBranches:'كافة الفروع والخدمات',
  supportLevel:'دعم تجريبي شامل',
@@ -53,9 +53,9 @@ export const SUBSCRIPTION_PROFILES: Record<string, SubscriptionProfile> = {
  cardStyle:'border-slate-200 dark:border-slate-800 bg-surface',
  gradientText:'text-slate-900 dark:text-white font-bold',
  glowEffect:'',
- description:'الباقة القياسية الأساسية لأصحاب المنشآت (صاحب المنشأة والفرع الرئيسي مع إمكانية فتح نفس الحساب على عدة أجهزة).',
- maxUsers:'صاحب المنشأة (فتح نفس الحساب على عدة أجهزة)',
- maxBranches:'الفرع الرئيسي فقط',
+ description:'اشتراك المنشأة الأساسي، ويشمل إدارة الفروع وحسابات الموظفين بصلاحيات يحددها المالك.',
+ maxUsers:'حسب احتياج المنشأة وصلاحيات المالك',
+ maxBranches:'فروع متعددة للمنشأة',
  supportLevel:'دعم فني قياسي',
  },
  vip_bronze: {
@@ -156,7 +156,7 @@ export function getSubscriptionPermissions(
  canManageMobileShop: false,
  canManageMaintenance: false,
  canManageWallets: false,
- reasonIfBlocked:'انتهت فترة التجربة المجانية (7 أيام) أو اشتراك المنشأة. يرجى التواصل عبر الواتساب على رقم 01116603371 لاختيار الاشتراك المناسب وتفعيل الحساب.',
+ reasonIfBlocked:'انتهت فترة التجربة المجانية (48 ساعة) أو اشتراك المنشأة. يرجى التواصل مع Logixa Digital Systems على رقم 01034145441 لاختيار الاشتراك المناسب وتفعيل الحساب.',
  };
  }
 
@@ -182,13 +182,13 @@ export function getSubscriptionPermissions(
  canExecuteSales: true,
  canExecutePurchases: true,
  canAddProducts: true,
- canManageEmployees: false, // صاحب المنشأة فقط (يمكنه فتح نفس الحساب على عدة أجهزة)
- canManageBranches: false, // الفرع الرئيسي فقط
+ canManageEmployees: true, // الاشتراك القياسي المدفوع يشمل حسابات الموظفين وفق صلاحيات المالك
+ canManageBranches: true, // الاشتراك القياسي المدفوع يشمل فروع المنشأة
  canChangeActivityType: false, // معتمد من لوحة تحكم لوجيسكا
  canResetByDateRange: false, // غير متاح في الحساب القياسي
  canUploadProductImages: false, // حصرية لباقة VIP جولد
  canExportReports: false, // ميزة حصرية لباقات VIP
- canUploadInvoiceLogo: false, // ميزة حصرية لباقات VIP الفضية والذهبية
+ canUploadInvoiceLogo: true, // شعار المنشأة جزء أساسي من هوية الفواتير لكل الاشتراكات المدفوعة
  canManageMobileShop: true,
  canManageMaintenance: true,
  canManageWallets: true,

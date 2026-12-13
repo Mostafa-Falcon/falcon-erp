@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
-  ArrowLeft, Building2, Check, ChevronLeft, Clock3, ShieldCheck, Store,
+  ArrowLeft, Building2, Check, ChevronLeft, ShieldCheck, Store,
   Zap, WifiOff, BarChart3, ReceiptText, Boxes, Wallet, Users, MessageCircle,
   Server, LockKeyhole, Timer, CreditCard, Sparkles, Play, Layers3
 } from 'lucide-react';
@@ -17,96 +18,96 @@ const features = [
   { icon: ReceiptText, title: 'محاسبة متكاملة', desc: 'قيود يومية آلية، أرصدة حسابات، دفاتر موردين وعملاء، وتقارير مالية جاهزة.' },
   { icon: Boxes, title: 'مخزون تحت السيطرة', desc: 'أصناف، وحدات، تشغيلات، تواريخ انتهاء، تنبيهات نقص، وجرد دقيق لكل فرع.' },
   { icon: Store, title: 'كل فرع مستقل', desc: 'لكل فرع أصنافه ومبيعاته ومشترياته ومصروفاته — لا تتداخل البيانات بين الفروع أبدًا.' },
-  { icon: Building2, title: 'منشآت متعددة', desc: 'حساب واحد يدير أكثر من منشأة، ولكل منشأة فروعها ومستخدموها وصلاحياتها.' },
-  { icon: ShieldCheck, title: 'عزل تام للبيانات', desc: 'المالك يرى منشآته فقط، والموظف يرى فرعه فقط. حماية RLS على مستوى قاعدة البيانات.' },
+  { icon: Building2, title: 'منشأة وفروع متعددة', desc: 'حساب المالك مرتبط بمنشأته، ويمكنه إدارة فروعها ومستخدميها من مكان واحد.' },
+  { icon: ShieldCheck, title: 'حماية وصلاحيات', desc: 'فصل حسابات المنشآت وتحديد صلاحيات المستخدمين، مع ضرورة استكمال اختبار عزل الفروع على مستوى قاعدة البيانات.' },
   { icon: BarChart3, title: 'قرارات مبنية على أرقام', desc: 'لوحات تحكم وتقارير مبيعات وأرباح ومخزون وتدفقات نقدية في مكان واحد.' }
 ];
 
 export default function LandingPage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 overflow-x-hidden" dir="rtl">
+    <main className="min-h-screen bg-[#120C0D] text-[#F7F0E7] overflow-x-hidden" dir="rtl">
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-slate-950/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-[#C49A52]/20 bg-[#120C0D]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-fuchsia-600 shadow-lg shadow-indigo-500/30">
-              <Layers3 className="h-5 w-5 text-white" />
+            <div className="relative h-12 w-12 overflow-hidden rounded-xl border border-[#C49A52]/45 bg-[#1A1112] shadow-lg shadow-[#5B1D25]/30">
+              <Image src="/falcon-emblem.webp" alt="شعار Falcon" fill sizes="48px" className="object-contain p-0.5" priority />
             </div>
             <div>
               <div className="text-base font-black tracking-tight">Falcon ERP</div>
-              <div className="text-[10px] text-slate-400">من Logixa Digital Systems</div>
+              <div className="text-[10px] text-[#B8A797]">من Logixa Digital Systems</div>
             </div>
           </div>
-          <nav className="hidden items-center gap-7 text-sm text-slate-300 md:flex">
-            <a href="#features" className="hover:text-white">المزايا</a>
-            <a href="#isolation" className="hover:text-white">الأمان والعزل</a>
-            <a href="#pricing" className="hover:text-white">الأسعار</a>
-            <a href="#about" className="hover:text-white">عن الشركة</a>
+          <nav className="hidden items-center gap-7 text-sm text-[#D8C9B8] md:flex">
+            <a href="#features" className="hover:text-[#F5DCA9]">المزايا</a>
+            <a href="#isolation" className="hover:text-[#F5DCA9]">الأمان والعزل</a>
+            <a href="#pricing" className="hover:text-[#F5DCA9]">الأسعار</a>
+            <a href="#about" className="hover:text-[#F5DCA9]">عن الشركة</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Link href="/login"><Button variant="ghost" className="text-slate-200 hover:text-white">تسجيل الدخول</Button></Link>
-            <Link href="/register"><Button className="bg-indigo-600 hover:bg-indigo-500">ابدأ تجربتك</Button></Link>
+            <Link href="/login"><Button variant="ghost" className="text-slate-200 hover:text-[#F5DCA9]">تسجيل الدخول</Button></Link>
+            <Link href="/register"><Button className="bg-[#9E2937] hover:bg-[#B63843]">ابدأ تجربتك</Button></Link>
           </div>
         </div>
       </header>
 
       {/* Hero */}
       <section className="relative px-5 pb-20 pt-20">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(99,102,241,.25),transparent_45%),radial-gradient(circle_at_20%_70%,rgba(217,70,239,.14),transparent_40%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_72%_18%,rgba(158,41,55,.24),transparent_46%),radial-gradient(circle_at_18%_72%,rgba(196,154,82,.12),transparent_42%)]" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
           <div className="space-y-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-4 py-2 text-xs font-bold text-indigo-200">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#C49A52]/30 bg-[#9E2937]/12 px-4 py-2 text-xs font-bold text-[#E8C98C]">
               <Sparkles className="h-4 w-4" /> الإصدار 2.5 — منظومة إدارة المؤسسات
             </div>
             <h1 className="text-4xl font-black leading-[1.25] tracking-tight sm:text-5xl lg:text-6xl">
-              إدارة مؤسستك كلها<span className="block bg-gradient-to-l from-indigo-400 to-fuchsia-400 bg-clip-text text-transparent">من شاشة واحدة، وفي أي مكان</span>
+              إدارة مؤسستك كلها<span className="block bg-gradient-to-l from-[#D7A95B] to-[#B33B42] bg-clip-text text-transparent">من شاشة واحدة، وفي أي مكان</span>
             </h1>
-            <p className="max-w-xl text-lg leading-relaxed text-slate-300">
-              مبيعات، مشتريات، مخزون، محاسبة وفروع — في منظومة واحدة تعمل بالإنترنت وبدونه. صُممت للشركات التي تكبر: حساب واحد، منشآت متعددة، وكل فرع ببياناته المستقلة تمامًا.
+            <p className="max-w-xl text-lg leading-relaxed text-[#D8C9B8]">
+              مبيعات، مشتريات، مخزون، محاسبة وفروع — في منظومة واحدة تعمل بالإنترنت وبدونه. صُممت للشركات التي تكبر: حساب مالك لكل منشأة، وفروع متعددة بإدارة مركزية وبيانات تشغيل منفصلة.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/register">
-                <Button size="lg" className="h-12 gap-2 bg-indigo-600 px-6 text-base hover:bg-indigo-500">
+                <Button size="lg" className="h-12 gap-2 bg-[#9E2937] px-6 text-base hover:bg-[#B63843]">
                   ابدأ تجربة مجانية 48 ساعة <ArrowLeft className="h-5 w-5" />
                 </Button>
               </Link>
               <a href={WHATSAPP} target="_blank" rel="noreferrer">
-                <Button size="lg" variant="outline" className="h-12 gap-2 border-white/20 bg-white/5 px-6 text-base text-white hover:bg-white/10">
-                  <MessageCircle className="h-5 w-5 text-emerald-400" /> تواصل معنا
+                <Button size="lg" variant="outline" className="h-12 gap-2 border-[#C49A52]/30 bg-[#2A1C1D]/65 px-6 text-base text-[#FFF8EE] hover:bg-[#3A2828]/70">
+                  <MessageCircle className="h-5 w-5 text-[#68D2A7]" /> تواصل معنا
                 </Button>
               </a>
             </div>
-            <div className="flex flex-wrap gap-5 text-sm text-slate-400">
-              <span className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-400" /> لا بطاقة ائتمان مطلوبة</span>
-              <span className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-400" /> تجربة كاملة 48 ساعة</span>
-              <span className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-400" /> بياناتك مملوكة لك بالكامل</span>
+            <div className="flex flex-wrap gap-5 text-sm text-[#B8A797]">
+              <span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#68D2A7]" /> لا بطاقة ائتمان مطلوبة</span>
+              <span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#68D2A7]" /> تجربة كاملة 48 ساعة</span>
+              <span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#68D2A7]" /> بياناتك مملوكة لك بالكامل</span>
             </div>
           </div>
           <div className="relative">
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-3 shadow-2xl backdrop-blur">
-              <div className="rounded-2xl bg-slate-900 p-5">
+            <div className="rounded-3xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-3 shadow-2xl backdrop-blur">
+              <div className="rounded-2xl bg-[#1B1314] p-5">
                 <div className="mb-5 flex items-center justify-between">
                   <div className="text-sm font-black">نظرة عامة — الفرع الرئيسي</div>
-                  <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-[10px] font-bold text-emerald-300">متصل • Realtime</span>
+                  <span className="rounded-full bg-[#1D8B69]/15 px-3 py-1 text-[10px] font-bold text-[#68D2A7]">متصل • Realtime</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {[
-                    ['مبيعات اليوم', '12,480', Wallet, 'text-emerald-300'],
-                    ['المشتريات', '6,240', ReceiptText, 'text-indigo-300'],
-                    ['أصناف المخزون', '517', Boxes, 'text-amber-300'],
-                    ['أرصدة الخزينة', '2,325', CreditCard, 'text-fuchsia-300']
+                    ['مبيعات اليوم', '12,480', Wallet, 'text-[#68D2A7]'],
+                    ['المشتريات', '6,240', ReceiptText, 'text-[#D9B36C]'],
+                    ['أصناف المخزون', '517', Boxes, 'text-[#E6C17C]'],
+                    ['أرصدة الخزينة', '2,325', CreditCard, 'text-[#D6B16E]']
                   ].map(([label, value, Icon, color]: any) => (
-                    <div key={label as string} className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <div key={label as string} className="rounded-xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-3">
                       <Icon className={`h-4 w-4 ${color}`} />
                       <div className="mt-2 text-lg font-black">{value as string}</div>
-                      <div className="text-[10px] text-slate-400">{label as string}</div>
+                      <div className="text-[10px] text-[#B8A797]">{label as string}</div>
                     </div>
                   ))}
                 </div>
                 <div className="mt-4 space-y-2">
                   {['عملية بيع — كاش', 'توريد مورد — فاتورة', 'تسوية خزينة'].map((t, i) => (
-                    <div key={t} className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2 text-xs">
-                      <span className="text-slate-300">{t}</span>
+                    <div key={t} className="flex items-center justify-between rounded-lg bg-[#2A1C1D]/65 px-3 py-2 text-xs">
+                      <span className="text-[#D8C9B8]">{t}</span>
                       <span className="font-bold text-slate-200">{['+ 250 ج', '− 120 ج', 'تمت'][i]}</span>
                     </div>
                   ))}
@@ -122,16 +123,16 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-12 text-center">
             <h2 className="text-3xl font-black sm:text-4xl">كل ما تحتاجه إدارة مؤسستك</h2>
-            <p className="mt-3 text-slate-400">ثمانية أنظمة في منظومة واحدة — بلا تكرار بيانات وبلا فجوات.</p>
+            <p className="mt-3 text-[#B8A797]">ثمانية أنظمة في منظومة واحدة — بلا تكرار بيانات وبلا فجوات.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {features.map((f) => (
-              <div key={f.title} className="group rounded-2xl border border-white/10 bg-white/5 p-5 transition hover:border-indigo-400/40 hover:bg-white/[0.07]">
-                <div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300">
+              <div key={f.title} className="group rounded-2xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-5 transition hover:border-[#C49A52]/45 hover:bg-[#352324]/75">
+                <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#9E2937]/15 text-[#D9B36C]">
                   <f.icon className="h-5 w-5" />
                 </div>
                 <h3 className="mt-4 text-base font-black">{f.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">{f.desc}</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#B8A797]">{f.desc}</p>
               </div>
             ))}
           </div>
@@ -141,31 +142,31 @@ export default function LandingPage() {
       {/* Isolation */}
       <section id="isolation" className="px-5 py-20">
         <div className="mx-auto max-w-7xl">
-          <div className="grid items-center gap-10 rounded-3xl border border-white/10 bg-gradient-to-bl from-indigo-500/10 to-fuchsia-500/5 p-8 lg:grid-cols-2 lg:p-12">
+          <div className="grid items-center gap-10 rounded-3xl border border-[#C49A52]/20 bg-gradient-to-bl from-[#9E2937]/18 to-[#C49A52]/8 p-8 lg:grid-cols-2 lg:p-12">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
-                <LockKeyhole className="h-4 w-4" /> عزل على مستوى قاعدة البيانات
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#1D8B69]/15 px-3 py-1 text-xs font-bold text-[#68D2A7]">
+                <LockKeyhole className="h-4 w-4" /> هيكل المنشأة والصلاحيات
               </div>
-              <h2 className="mt-5 text-3xl font-black leading-snug">حسابك. منشآتك. فروعك. ولا شيء غيرها.</h2>
-              <p className="mt-4 text-slate-300">
-                المالك يفتح منشآته فقط ويتحكم فيها بالكامل. كل منشأة لها فروع، وكل فرع كيان مستقل بأصنافه ومبيعاته ومشترياته ومصروفاته. الموظف تابع لفرعه — لا يرى غيره. القواعد مطبقة داخل Supabase RLS، مش بس في الواجهة.
+              <h2 className="mt-5 text-3xl font-black leading-snug">منشأتك في مكان واحد. وفروعك تحت سيطرتك.</h2>
+              <p className="mt-4 text-[#D8C9B8]">
+                كل حساب مالك مرتبط بمنشأة واحدة، ويمكن للمالك إنشاء فروعها وإدارتها. الموظفون يُربطون بفرع داخل المنشأة وتُحدد صلاحياتهم حسب دورهم. ويجب اعتماد اختبارات RLS مستقلة قبل اعتبار عزل بيانات الفروع ضمانًا أمنيًا نهائيًا.
               </p>
               <ul className="mt-6 space-y-3 text-sm">
-                {['حساب واحد → عدة منشآت', 'منشأة ← فروع مستقلة بالكامل', 'الموظف مرتبط بفرعه فقط', 'صلاحيات دقيقة لكل مستخدم'].map((x) => (
-                  <li key={x} className="flex items-center gap-3"><Check className="h-4 w-4 text-emerald-400" /> {x}</li>
+                {['حساب المالك ← منشأة واحدة', 'المنشأة ← عدة فروع', 'الموظف مرتبط بفرع محدد', 'صلاحيات حسب الدور الوظيفي'].map((x) => (
+                  <li key={x} className="flex items-center gap-3"><Check className="h-4 w-4 text-[#68D2A7]" /> {x}</li>
                 ))}
               </ul>
             </div>
             <div className="space-y-3">
               {[
-                { icon: Users, title: 'الحساب', desc: 'المالك هو صاحب الحساب؛ يرى منشآته فقط.' },
+                { icon: Users, title: 'الحساب', desc: 'المالك مسؤول عن منشأة واحدة.' },
                 { icon: Building2, title: 'المنشأة', desc: 'كيان مستقل بعملائه وموردينه وإعداداته.' },
-                { icon: Store, title: 'الفرع', desc: 'مخزون ومبيعات ومصروفات منفصلة تمامًا.' }
+                { icon: Store, title: 'الفرع', desc: 'مخزون ومبيعات ومشتريات ومصروفات لكل فرع.' }
               ].map((x, i) => (
-                <div key={x.title} className="flex items-start gap-4 rounded-2xl border border-white/10 bg-slate-950/60 p-4">
-                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><x.icon className="h-5 w-5 text-indigo-300" /></div>
-                  <div><div className="font-black">{x.title}</div><div className="text-sm text-slate-400">{x.desc}</div></div>
-                  {i < 2 && <ChevronLeft className="mr-auto mt-3 h-4 w-4 text-slate-600" />}
+                <div key={x.title} className="flex items-start gap-4 rounded-2xl border border-[#C49A52]/20 bg-[#120C0D]/60 p-4">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#3A2828]/70"><x.icon className="h-5 w-5 text-[#D9B36C]" /></div>
+                  <div><div className="font-black">{x.title}</div><div className="text-sm text-[#B8A797]">{x.desc}</div></div>
+                  {i < 2 && <ChevronLeft className="mr-auto mt-3 h-4 w-4 text-[#79685D]" />}
                 </div>
               ))}
             </div>
@@ -176,33 +177,58 @@ export default function LandingPage() {
       {/* Pricing */}
       <section id="pricing" className="px-5 py-20">
         <div className="mx-auto max-w-4xl text-center">
-          <div className="inline-flex items-center gap-2 rounded-full bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-300">
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#C49A52]/15 px-4 py-2 text-xs font-bold text-[#E6C17C]">
             <Timer className="h-4 w-4" /> تجربة مجانية 48 ساعة
           </div>
           <h2 className="mt-5 text-3xl font-black sm:text-4xl">ابدأ مجانًا، ثم اشترك بثقة</h2>
-          <p className="mt-3 text-slate-400">بدون التزام في البداية — جرّب المنظومة كاملة لمدة يومين، وبعدها تختار الاستمرار.</p>
-          <div className="mt-10 grid gap-5 md:grid-cols-2">
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-8 text-right">
-              <div className="text-sm font-bold text-slate-400">أول اشتراك</div>
-              <div className="mt-3 text-5xl font-black">900 <span className="text-xl text-slate-400">ج.م</span></div>
-              <p className="mt-3 text-sm text-slate-400">تشغيل فودافون كاش على الرقم</p>
-              <div className="mt-4 rounded-xl bg-white/5 px-4 py-3 font-black tracking-wider text-emerald-300" dir="ltr">01034145441</div>
-              <p className="mt-3 text-xs text-slate-500">بعد التحويل أرسل إيصال التحويل عبر واتساب للتفعيل.</p>
-            </div>
-            <div className="rounded-3xl border border-indigo-400/40 bg-indigo-500/10 p-8 text-right">
-              <div className="text-sm font-bold text-indigo-200">الاشتراك الشهري</div>
-              <div className="mt-3 text-5xl font-black">200 <span className="text-xl text-slate-400">ج.م / شهر</span></div>
-              <p className="mt-3 text-sm text-slate-300">تجديد شهري بسيط — بدون رسوم مخفية.</p>
-              <div className="mt-6 space-y-2 text-right text-sm">
-                {['كل المنشآت والفروع', 'عدد مستخدمين غير محدود', 'تحديثات ودعم مستمر'].map((x) => (
-                  <div key={x} className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-400" /> {x}</div>
-                ))}
+          <p className="mt-3 text-[#B8A797]">بدون التزام في البداية — جرّب المنظومة كاملة لمدة يومين، وبعدها تختار الاستمرار.</p>
+          <div className="mx-auto mt-10 grid max-w-5xl gap-6 text-right md:grid-cols-2">
+            {/* Monthly plan: activation is part of this plan, not a third plan. */}
+            <article className="relative overflow-hidden rounded-3xl border border-[#A83A43]/55 bg-gradient-to-br from-[#2B1719] via-[#211416] to-[#171011] p-7 shadow-xl shadow-[#5B1D25]/15 sm:p-9">
+              <div className="absolute right-0 top-0 h-1 w-full bg-gradient-to-l from-[#D6B16E] via-[#A83A43] to-transparent" />
+              <div className="inline-flex items-center rounded-full border border-[#C49A52]/30 bg-[#C49A52]/10 px-3 py-1 text-xs font-bold text-[#E8C98C]">الاشتراك الشهري</div>
+              <h3 className="mt-5 text-2xl font-black text-[#F7F0E7]">ابدأ باشتراك شهري</h3>
+              <p className="mt-2 text-sm leading-7 text-[#C8B7A7]">رسوم التفعيل تُدفع مرة واحدة عند بداية الاشتراك، ثم تجديد شهري ثابت.</p>
+              <div className="mt-7 rounded-2xl border border-[#C49A52]/20 bg-black/15 p-5">
+                <div className="text-sm font-semibold text-[#C8B7A7]">رسوم التفعيل لأول مرة</div>
+                <div className="mt-1 text-4xl font-black tracking-tight text-[#F7F0E7]">900 <span className="text-base font-bold text-[#D6B16E]">ج.م</span></div>
+                <div className="mt-5 border-t border-[#C49A52]/15 pt-4">
+                  <div className="text-sm font-semibold text-[#C8B7A7]">التجديد كل شهر</div>
+                  <div className="mt-1 text-3xl font-black text-[#E4BD78]">200 <span className="text-base font-bold text-[#C8B7A7]">ج.م / شهر</span></div>
+                </div>
               </div>
-            </div>
+              <ul className="mt-6 space-y-3 text-sm text-[#E7DCCE]">
+                {['تجربة مجانية لمدة 48 ساعة قبل الاشتراك', 'رسوم التفعيل 900 جنيه مرة واحدة', '200 جنيه في بداية كل شهر تجديد', 'إدارة المنشأة والفروع والمستخدمين وفق صلاحيات الحساب'].map((x) => (
+                  <li key={x} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#D6B16E]" /> {x}</li>
+                ))}
+              </ul>
+            </article>
+
+            {/* Annual plan: one upfront annual payment, renewed yearly. */}
+            <article className="relative overflow-hidden rounded-3xl border border-[#C49A52]/65 bg-gradient-to-br from-[#302516] via-[#211A14] to-[#171111] p-7 shadow-xl shadow-[#8A642A]/15 sm:p-9">
+              <div className="absolute right-0 top-0 h-1 w-full bg-gradient-to-l from-[#F0D49B] via-[#C49A52] to-transparent" />
+              <div className="inline-flex items-center rounded-full border border-[#C49A52]/35 bg-[#C49A52]/12 px-3 py-1 text-xs font-bold text-[#F0D49B]">الاشتراك السنوي</div>
+              <h3 className="mt-5 text-2xl font-black text-[#F7F0E7]">اشتراك سنة كاملة</h3>
+              <p className="mt-2 text-sm leading-7 text-[#D2C1A7]">دفعة واحدة تغطي 12 شهرًا كاملة، ويتجدد الاشتراك بنفس القيمة كل سنة.</p>
+              <div className="mt-7 rounded-2xl border border-[#C49A52]/25 bg-black/15 p-5">
+                <div className="text-sm font-semibold text-[#D2C1A7]">قيمة الاشتراك السنوي</div>
+                <div className="mt-1 text-4xl font-black tracking-tight text-[#F5D99B]">3,000 <span className="text-base font-bold text-[#D2C1A7]">ج.م</span></div>
+                <div className="mt-2 text-xs text-[#BBA783]">تُدفع مقدمًا عند بداية السنة</div>
+                <div className="mt-5 border-t border-[#C49A52]/20 pt-4">
+                  <div className="text-sm font-semibold text-[#D2C1A7]">التجديد كل سنة</div>
+                  <div className="mt-1 text-3xl font-black text-[#F0D49B]">3,000 <span className="text-base font-bold text-[#D2C1A7]">ج.م / سنة</span></div>
+                </div>
+              </div>
+              <ul className="mt-6 space-y-3 text-sm text-[#E7DCCE]">
+                {['3,000 جنيه عند بداية الاشتراك', 'تغطية اشتراك لمدة 12 شهرًا كاملة', '3,000 جنيه عند بداية كل سنة تجديد', 'إدارة المنشأة والفروع والمستخدمين وفق صلاحيات الحساب'].map((x) => (
+                  <li key={x} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#D6B16E]" /> {x}</li>
+                ))}
+              </ul>
+            </article>
           </div>
           <div className="mt-8">
             <a href={WHATSAPP} target="_blank" rel="noreferrer">
-              <Button size="lg" className="h-12 gap-2 bg-emerald-600 px-7 hover:bg-emerald-500">
+              <Button size="lg" className="h-12 gap-2 bg-[#087F5B] px-7 hover:bg-[#07966B]">
                 <MessageCircle className="h-5 w-5" /> فعّل حسابك عبر واتساب
               </Button>
             </a>
@@ -212,17 +238,17 @@ export default function LandingPage() {
 
       {/* About */}
       <section id="about" className="px-5 py-20">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 rounded-3xl border border-white/10 bg-white/5 p-8 lg:grid-cols-2 lg:p-12">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 rounded-3xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-8 lg:grid-cols-2 lg:p-12">
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-indigo-300"><Server className="h-4 w-4" /> من تطوير</div>
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#D9B36C]"><Server className="h-4 w-4" /> من تطوير</div>
             <h2 className="mt-4 text-3xl font-black">Logixa Digital Systems</h2>
-            <p className="mt-2 text-lg font-bold text-slate-300">شركة خدمات برمجية</p>
-            <p className="mt-5 leading-relaxed text-slate-300">
+            <p className="mt-2 text-lg font-bold text-[#D8C9B8]">شركة خدمات برمجية</p>
+            <p className="mt-5 leading-relaxed text-[#D8C9B8]">
               نبني حلولًا برمجية متكاملة للشركات: منظومات إدارة، تطبيقات، وربط الأنظمة ببعضها. هدفنا أن تكون أدارتك اليومية أسهل وأسرع وأدق، مع بيانات تثق فيها وقرارات تعتمد عليها.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <a href={WHATSAPP} target="_blank" rel="noreferrer"><Button variant="outline" className="border-white/20 bg-white/5 text-white">تواصل مع الشركة</Button></a>
-              <Link href="/register"><Button className="bg-indigo-600 hover:bg-indigo-500">ابدأ الآن</Button></Link>
+              <a href={WHATSAPP} target="_blank" rel="noreferrer"><Button variant="outline" className="border-[#C49A52]/30 bg-[#2A1C1D]/65 text-[#FFF8EE]">تواصل مع الشركة</Button></a>
+              <Link href="/register"><Button className="bg-[#9E2937] hover:bg-[#B63843]">ابدأ الآن</Button></Link>
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -232,9 +258,9 @@ export default function LandingPage() {
               ['تطور مستمر', 'تحديثات وتحسينات دورية.'],
               ['دعم مباشر', 'تواصل مع فريقنا عبر واتساب.']
             ].map(([t, d]) => (
-              <div key={t} className="rounded-2xl border border-white/10 bg-slate-950/50 p-5">
+              <div key={t} className="rounded-2xl border border-[#C49A52]/20 bg-[#120C0D]/50 p-5">
                 <div className="font-black">{t}</div>
-                <div className="mt-2 text-sm text-slate-400">{d}</div>
+                <div className="mt-2 text-sm text-[#B8A797]">{d}</div>
               </div>
             ))}
           </div>
@@ -243,22 +269,22 @@ export default function LandingPage() {
 
       {/* CTA */}
       <section className="px-5 py-20">
-        <div className="mx-auto max-w-4xl rounded-3xl bg-gradient-to-l from-indigo-600 to-fuchsia-600 p-10 text-center shadow-2xl">
-          <Play className="mx-auto h-8 w-8 text-white/80" />
+        <div className="mx-auto max-w-4xl rounded-3xl bg-gradient-to-l from-[#8D202E] via-[#A52D3A] to-[#C49A52] p-10 text-center shadow-2xl">
+          <Play className="mx-auto h-8 w-8 text-[#FFF8EE]/80" />
           <h2 className="mt-4 text-3xl font-black">جاهز تدير مؤسستك بثقة؟</h2>
-          <p className="mt-2 text-white/80">48 ساعة تجربة كاملة — بدون بطاقة ائتمان.</p>
-          <Link href="/register"><Button size="lg" className="mt-6 h-12 bg-white px-8 font-black text-indigo-700 hover:bg-slate-100">أنشئ حسابك الآن</Button></Link>
+          <p className="mt-2 text-[#FFF8EE]/80">48 ساعة تجربة كاملة — بدون بطاقة ائتمان.</p>
+          <Link href="/register"><Button size="lg" className="mt-6 h-12 bg-white px-8 font-black text-[#7F202C] hover:bg-slate-100">أنشئ حسابك الآن</Button></Link>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-white/10 px-5 py-8">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 text-sm text-slate-400">
-          <div className="flex items-center gap-2"><Layers3 className="h-5 w-5 text-indigo-400" /> Falcon ERP — Logixa Digital Systems</div>
+      <footer className="border-t border-[#C49A52]/20 px-5 py-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 text-sm text-[#B8A797]">
+          <div className="flex items-center gap-2"><Layers3 className="h-5 w-5 text-[#D9B36C]" /> Falcon ERP — Logixa Digital Systems</div>
           <div className="flex items-center gap-5">
-            <Link href="/login" className="hover:text-white">دخول المنظومة</Link>
-            <Link href="/register" className="hover:text-white">حساب جديد</Link>
-            <a href={WHATSAPP} target="_blank" rel="noreferrer" className="hover:text-white">واتساب: 01034145441</a>
+            <Link href="/login" className="hover:text-[#F5DCA9]">دخول المنظومة</Link>
+            <Link href="/register" className="hover:text-[#F5DCA9]">حساب جديد</Link>
+            <a href={WHATSAPP} target="_blank" rel="noreferrer" className="hover:text-[#F5DCA9]">واتساب: 01034145441</a>
           </div>
           <div>© {new Date().getFullYear()} Logixa Digital Systems</div>
         </div>

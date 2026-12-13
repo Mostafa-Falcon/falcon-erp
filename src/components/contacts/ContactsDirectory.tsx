@@ -56,7 +56,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Contact } from '@/types';
 
-export type DirectoryKind = 'customer' | 'supplier' | 'both';
+export type DirectoryKind = 'customer' | 'supplier' | 'both' | 'lender' | 'borrower';
 
 const META: Record<DirectoryKind, {
   title: string;
@@ -90,6 +90,28 @@ const META: Record<DirectoryKind, {
     addLabel: 'إضافة مورد جديد',
     badgeLabel: 'مورد',
     themeColor: 'emerald',
+  },
+  lender: {
+    title: 'دليل القارضين',
+    subtitle: 'أشخاص أو جهات أقرضت المنشأة أموالًا، مع متابعة أصل الدين والسداد.',
+    gridLabel: 'القارضون',
+    countLabel: 'إجمالي القارضين',
+    balanceLabel: 'مبالغ مستحقة للقارضين',
+    addUrl: '/contacts/new?type=lender',
+    addLabel: 'إضافة قارض',
+    badgeLabel: 'قارض',
+    themeColor: 'emerald',
+  },
+  borrower: {
+    title: 'دليل المقترضين',
+    subtitle: 'أشخاص أو جهات أقرضتهم المنشأة أموالًا، مع متابعة المبالغ المستحقة للتحصيل.',
+    gridLabel: 'المقترضون',
+    countLabel: 'إجمالي المقترضين',
+    balanceLabel: 'مبالغ مستحقة من المقترضين',
+    addUrl: '/contacts/new?type=borrower',
+    addLabel: 'إضافة مقترض',
+    badgeLabel: 'مقترض',
+    themeColor: 'blue',
   },
   both: {
     title: 'الموردين والعملاء (حسابات مزدوجة)',
@@ -166,7 +188,7 @@ function DirectoryContent({ kind }: { kind: DirectoryKind }) {
           const stmt = await ContactsRepository.getStatement(detailId);
           setStatement(stmt);
           let inv: typeof invoices = [];
-          if (contact.type === kind || contact.type === 'both') {
+          if ((kind === 'customer' || kind === 'supplier') && (contact.type === kind || contact.type === 'both')) {
             if (kind === 'customer') {
               inv = (await db.sales_invoices.where('customer_id').equals(detailId).toArray()).map((i) => ({
                 id: i.id,
@@ -273,7 +295,7 @@ function DirectoryContent({ kind }: { kind: DirectoryKind }) {
     const rows = filtered.map((c) => [
       `"${(c.name || '').replace(/"/g, '""')}"`,
       `"${c.code || ''}"`,
-      `"${c.type === 'both' ? 'عميل ومورد' : c.type === 'customer' ? 'عميل' : 'مورد'}"`,
+      `"${({ customer: 'عميل', supplier: 'مورد', both: 'عميل ومورد', lender: 'قارض', borrower: 'مقترض', owner: 'مالك' } as Record<string, string>)[c.type] || c.type}"`,
       `"${c.phone || ''}"`,
       `"${c.mobile || ''}"`,
       c.credit_limit || 0,
@@ -823,7 +845,7 @@ function DirectoryContent({ kind }: { kind: DirectoryKind }) {
                     {detailContact?.code || '—'}
                   </span>
                   <Badge variant="outline" className="text-3xs font-bold">
-                    {detailContact?.type === 'both' ? 'عميل ومورد' : detailContact?.type === 'customer' ? 'عميل' : 'مورد'}
+                    {({ customer: 'عميل', supplier: 'مورد', both: 'عميل ومورد', lender: 'قارض', borrower: 'مقترض', owner: 'مالك' } as Record<string, string>)[detailContact?.type || ''] || 'جهة تعامل'}
                   </Badge>
                 </div>
               </div>

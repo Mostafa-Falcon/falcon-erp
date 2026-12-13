@@ -1,4 +1,4 @@
-﻿import { safeLower } from '@/lib/format';
+import { safeLower } from '@/lib/format';
 import { playCartAddSound } from '@/lib/success_sound';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from'react';
 import { toast } from'sonner';
@@ -518,6 +518,16 @@ export function usePosCart({
  );
  };
 
+ const setLinePrice = (key: string, price: number) => {
+  if (!Number.isFinite(price) || price < 0) {
+   toast.error('سعر البيع يجب أن يكون رقمًا صحيحًا أكبر من أو يساوي صفرًا');
+   return;
+  }
+  setCart((prev) => prev.map((line) => line.key === key
+   ? { ...line, price: Number(price.toFixed(2)), priceTier: 'default' }
+   : line));
+ };
+
  const setLineQty = (key: string, qty: number) => {
  const validQty = Math.max(0.001, qty);
  setCart((prev) =>
@@ -770,6 +780,7 @@ export function usePosCart({
  handleReadLiveWeight,
  updateQty,
  setLineQty,
+ setLinePrice,
  setLineBatch,
  handleUnitChange,
  setLineDiscount,

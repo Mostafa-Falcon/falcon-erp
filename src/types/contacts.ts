@@ -4,7 +4,7 @@
 
 import type { EntityId, ISODateString } from'./common';
 
-export type ContactType ='customer'|'supplier'|'both'|'lender'|'owner';
+export type ContactType ='customer'|'supplier'|'both'|'lender'|'borrower'|'owner';
 
 export interface Contact {
  id: EntityId;

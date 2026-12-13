@@ -74,6 +74,7 @@ import {
     Hammer,
     Ruler,
     Paintbrush,
+    Palette,
 } from 'lucide-react';
 import type { Branch } from '@/types';
 import { getDomainProfile } from '@/core/constants/domain_profiles';
@@ -101,6 +102,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
     const currentFullPath = currentQueryString ? `${pathname}?${currentQueryString}` : pathname;
     const { currentUser, activeBranchId, setActiveBranchId } = useSessionStore();
     const [orgName, setOrgName] = useState('لوجيسكا ERP');
+    const [orgLogo, setOrgLogo] = useState<string | null>(null);
     const [orgActivity, setOrgActivity] = useState('retail');
     const [orgSubscription, setOrgSubscription] = useState('standard');
     const [branchName, setBranchName] = useState('الفرع الرئيسي');
@@ -127,6 +129,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
                 const org = await db.organizations.get(orgId);
                 if (org) {
                     setOrgName(org.name);
+                    setOrgLogo(org.logo_url || null);
                     if (org.activity_type) setOrgActivity(org.activity_type);
                     if (org.subscription_tier) setOrgSubscription(org.subscription_tier);
                 }
@@ -254,6 +257,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
                 { label: 'دليل الموردين', href: '/contacts/suppliers', icon: <Truck className="w-4 h-4" /> },
                 { label: 'دليل العملاء', href: '/contacts/customers', icon: <Users className="w-4 h-4" /> },
                 { label: 'دليل مورد / عميل', href: '/contacts/both', icon: <Handshake className="w-4 h-4" /> },
+                { label: 'القارضون (أقرضوا المنشأة)', href: '/contacts/lenders', icon: <Wallet className="w-4 h-4" /> },
+                { label: 'المقترضون (اقترضوا من المنشأة)', href: '/contacts/borrowers', icon: <Wallet className="w-4 h-4" /> },
                 { label: 'مجموعات العملاء', href: '/contacts/customer-groups', icon: <Users className="w-4 h-4" /> },
                 { label: 'مندوبي المبيعات', href: '/contacts/sales-reps', icon: <UserCheck className="w-4 h-4" /> },
                 { label: 'مندوبي التوصيل', href: '/contacts/delivery-agents', icon: <Bike className="w-4 h-4" /> },
@@ -298,6 +303,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
                 { label: 'تقارير المبيعات', href: '/reports/sales', icon: <BarChart3 className="w-4 h-4" /> },
                 { label: 'تقارير الأرباح', href: '/reports/profits', icon: <PieChart className="w-4 h-4" /> },
                 { label: 'ميزان المراجعة', href: '/reports/trial', icon: <Scale className="w-4 h-4" /> },
+                { label: 'مركز سلامة البيانات', href: '/reports/integrity', icon: <ShieldCheck className="w-4 h-4" /> },
                 { label: 'الميزانية العمومية', href: '/reports/balance-sheet', icon: <Landmark className="w-4 h-4" /> },
                 { label: 'قائمة الدخل', href: '/reports/income', icon: <TrendingUp className="w-4 h-4" /> },
                 { label: 'التدفقات النقدية', href: '/reports/cash-flow', icon: <BadgeDollarSign className="w-4 h-4" /> },
@@ -313,6 +319,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
             icon: <Icons.Settings />,
             subItems: [
                 { label: 'إعدادات المنشأة والنظام', href: '/settings', icon: <Settings className="w-4 h-4" /> },
+                { label: 'الهوية البصرية والشعار', href: '/settings/branding', icon: <Palette className="w-4 h-4" /> },
                 { label: 'تفضيلات وتخصيص النظام', href: '/settings/preferences', icon: <SlidersHorizontal className="w-4 h-4" /> },
                 { label: 'الفروع والمناطق', href: '/settings/branches', icon: <Store className="w-4 h-4" /> },
                 { label: 'سياسات المخزون', href: '/settings/inventory', icon: <Archive className="w-4 h-4" /> },
@@ -411,13 +418,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
                 <div className="p-4 space-y-4">
                     <div className="flex items-center justify-between gap-3 px-1">
                         <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
-                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <rect x="5" y="3" width="14" height="18" rx="2" />
-                                    <line x1="9" y1="8" x2="15" y2="8" />
-                                    <line x1="9" y1="12" x2="15" y2="12" />
-                                    <line x1="9" y1="16" x2="13" y2="16" />
-                                </svg>
+                            <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-line flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+                                {orgLogo ? (
+                                    <img src={orgLogo} alt={`شعار ${orgName}`} className="w-full h-full object-contain p-1" />
+                                ) : (
+                                    <img src="/falcon-emblem.webp" alt="Falcon ERP" className="w-full h-full object-contain p-1" />
+                                )}
                             </div>
                             <div className="flex flex-col min-w-0">
                                 <span className="font-black text-slate-900 dark:text-white text-base leading-tight truncate">

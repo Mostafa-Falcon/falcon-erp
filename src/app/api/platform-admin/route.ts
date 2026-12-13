@@ -1,0 +1,171 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase-admin';
+
+export const runtime = 'nodejs';
+
+async function requirePlatformAdmin(request: Request) {
+  const authorization = request.headers.get('authorization') || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  if (!token) return { error: NextResponse.json({ error: 'يلزم تسجيل الدخول أولاً.' }, { status: 401 }) };
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    return { error: NextResponse.json({ error: 'إعدادات Supabase العامة غير مكتملة على الخادم.' }, { status: 503 }) };
+  }
+
+  const authClient = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: authData, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !authData.user) {
+    return { error: NextResponse.json({ error: 'جلسة الدخول غير صالحة أو منتهية.' }, { status: 401 }) };
+  }
+
+  const admin = createAdminClient();
+  const { data: platformAdmin, error: adminError } = await admin
+    .from('platform_admins')
+    .select('user_id, display_name')
+    .eq('user_id', authData.user.id)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (adminError || !platformAdmin) {
+    return { error: NextResponse.json({ error: 'هذا الحساب غير مخول لإدارة منصة Logixa.' }, { status: 403 }) };
+  }
+
+  return { admin, user: authData.user, platformAdmin };
+}
+
+export async function GET(request: Request) {
+  try {
+    const context = await requirePlatformAdmin(request);
+    if ('error' in context) return context.error;
+
+    const { data: organizations, error } = await context.admin
+      .from('organizations')
+      .select('id, name, email, phone, activity_type, subscription_tier, subscription_status, subscription_expires_at, trial_ends_at, is_active, created_at')
+      .order('created_at', { ascending: false })
+      .limit(250);
+    if (error) throw error;
+
+    const orgIds = (organizations || []).map((org) => org.id);
+    let subscriptions: Record<string, unknown>[] = [];
+    let payments: Record<string, unknown>[] = [];
+    const auditResultPromise = context.admin.from('platform_audit_logs')
+      .select('id, actor_user_id, action, org_id, details, created_at')
+      .order('created_at', { ascending: false }).limit(30);
+    if (orgIds.length) {
+      const [subscriptionResult, paymentResult] = await Promise.all([
+        context.admin.from('organization_subscriptions')
+          .select('id, org_id, plan_code, payment_type, period_start, period_end, status, activation_fee, renewal_amount, created_at')
+          .in('org_id', orgIds)
+          .order('created_at', { ascending: false }),
+        context.admin.from('subscription_payments')
+          .select('id, org_id, subscription_id, amount, payment_method, payment_reference, received_at')
+          .in('org_id', orgIds)
+          .order('received_at', { ascending: false }),
+      ]);
+      if (subscriptionResult.error) throw subscriptionResult.error;
+      if (paymentResult.error) throw paymentResult.error;
+      subscriptions = subscriptionResult.data || [];
+      payments = paymentResult.data || [];
+    }
+
+    const latestByOrg = new Map<string, Record<string, unknown>>();
+    for (const subscription of subscriptions) {
+      const orgId = String(subscription.org_id);
+      if (!latestByOrg.has(orgId)) latestByOrg.set(orgId, subscription);
+    }
+    const paymentByOrg = new Map<string, Record<string, unknown>>();
+    for (const payment of payments) {
+      const orgId = String(payment.org_id);
+      if (!paymentByOrg.has(orgId)) paymentByOrg.set(orgId, payment);
+    }
+
+    const auditResult = await auditResultPromise;
+    if (auditResult.error) throw auditResult.error;
+
+    const rows = (organizations || []).map((org) => ({
+      ...org,
+      latest_subscription: latestByOrg.get(org.id) || null,
+      latest_payment: paymentByOrg.get(org.id) || null,
+    }));
+
+    return NextResponse.json({
+      organizations: rows,
+      auditLogs: auditResult.data || [],
+      summary: {
+        total: rows.length,
+        active: rows.filter((org) => org.is_active && org.subscription_status === 'active').length,
+        trials: rows.filter((org) => org.subscription_tier === 'trial').length,
+        suspended: rows.filter((org) => !org.is_active || org.subscription_status === 'suspended').length,
+      },
+    });
+  } catch (error) {
+    console.error('[platform-admin] GET failed:', error);
+    return NextResponse.json({ error: 'تعذر تحميل بيانات إدارة المنصة.' }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const context = await requirePlatformAdmin(request);
+    if ('error' in context) return context.error;
+
+    const body = await request.json() as {
+      action?: string;
+      orgId?: string;
+      planCode?: 'monthly' | 'annual';
+      paymentType?: 'activation' | 'renewal';
+      amount?: number;
+      paymentReference?: string;
+      isActive?: boolean;
+      status?: 'active' | 'suspended' | 'cancelled' | 'past_due' | 'trial';
+      reason?: string;
+    };
+
+    if (!body.orgId || !/^[0-9a-f-]{36}$/i.test(body.orgId)) {
+      return NextResponse.json({ error: 'معرّف المنشأة غير صالح.' }, { status: 400 });
+    }
+
+    if (body.action === 'activate_subscription') {
+      if (!body.planCode || !body.paymentType || !Number.isFinite(body.amount)) {
+        return NextResponse.json({ error: 'بيانات الاشتراك أو الدفع غير مكتملة.' }, { status: 400 });
+      }
+      const { data, error } = await context.admin.rpc('falcon_admin_activate_subscription', {
+        p_org_id: body.orgId,
+        p_plan_code: body.planCode,
+        p_payment_type: body.paymentType,
+        p_amount: body.amount,
+        p_payment_reference: body.paymentReference || null,
+        p_admin_user_id: context.user.id,
+      });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      return NextResponse.json({ success: true, data });
+    }
+
+    if (body.action === 'set_status') {
+      if (typeof body.isActive !== 'boolean' || !body.status) {
+        return NextResponse.json({ error: 'حالة المنشأة غير مكتملة.' }, { status: 400 });
+      }
+      const { data, error } = await context.admin.rpc('falcon_admin_set_organization_status', {
+        p_org_id: body.orgId,
+        p_is_active: body.isActive,
+        p_status: body.status,
+        p_admin_user_id: context.user.id,
+        p_reason: body.reason || null,
+      });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ success: true, data });
+    }
+
+    return NextResponse.json({ error: 'الإجراء المطلوب غير معروف.' }, { status: 400 });
+  } catch (error) {
+    console.error('[platform-admin] POST failed:', error);
+    return NextResponse.json({ error: 'تعذر تنفيذ الإجراء الإداري.' }, { status: 500 });
+  }
+}

@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { safeLower } from '@/lib/format';
 import { playSuccessSound } from '@/lib/success_sound';
@@ -10,6 +10,7 @@ import { EducationPosView } from './domains/EducationPosView';
 import { getDomainProfile } from '@/core/constants/domain_profiles';
 import { toast } from'sonner';
 import { SalesRepository } from'@/modules/sales/sales_repository';
+import { useActivityLogger } from '@/core/hooks/useActivityLogger';
 import type { SalesInvoice, PurchaseInvoice, Contact, Product } from'@/types';
 
 // Hooks & Types
@@ -57,6 +58,7 @@ import { SupportModal } from'@/components/layout/SupportModal';
 import { CalculatorModal } from'@/components/layout/CalculatorModal';
 
 export function POS() {
+ const { logAction } = useActivityLogger();
  // 1. Data Hook
  const {
  currentUser,
@@ -241,6 +243,7 @@ export function POS() {
  handleReadLiveWeight,
  updateQty,
  setLineQty,
+ setLinePrice,
  setLineBatch,
  handleUnitChange,
  setLineDiscount,
@@ -279,6 +282,35 @@ export function POS() {
  setTimeout(() => searchInputRef.current?.focus(), 300);
  }
  }, [isLoading]);
+
+  // Price overrides are restricted to the organization owner and are audited.
+  const canOwnerEditSalePrice = currentUser?.role === 'owner' && !activeReturnInvoice;
+  const handleOwnerPriceChange = async (lineKey: string, nextPrice: number) => {
+    if (!canOwnerEditSalePrice) {
+      toast.error('تعديل سعر البيع متاح لصاحب المنشأة فقط');
+      return;
+    }
+    const line = cart.find((item) => item.key === lineKey);
+    if (!line || !Number.isFinite(nextPrice) || nextPrice < 0) return;
+    if (Number(line.price.toFixed(2)) === Number(nextPrice.toFixed(2))) return;
+    setLinePrice(lineKey, nextPrice);
+    const product = products.find((item) => item.id === line.productId);
+    await logAction({
+      action: 'sale_price_override',
+      entity_type: 'pos_cart_line',
+      entity_id: line.productId,
+      details: JSON.stringify({
+        product_name: product?.name || line.productId,
+        previous_price: Number(line.price.toFixed(2)),
+        new_price: Number(nextPrice.toFixed(2)),
+        quantity: line.qty,
+        unit_cost: Number((line.cost * line.factor).toFixed(2)),
+        below_cost: nextPrice < line.cost * line.factor,
+        branch_id: branchId,
+        source: 'pos_before_checkout',
+      }),
+    });
+  };
 
   // Checkout Execution
   const executeCheckout = async (
@@ -804,6 +836,8 @@ return (
  isReadingScale={isReadingScale}
  onUnitChange={handleUnitChange}
  onToggleLinePriceTier={toggleLinePriceTier}
+ canEditPrice={canOwnerEditSalePrice}
+ onSetLinePrice={handleOwnerPriceChange}
  lastAddedKey={lastAddedKey}
  onFocusSearch={() => {
  searchInputRef.current?.focus();

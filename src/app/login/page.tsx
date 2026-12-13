@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { AuthRepository } from '@/modules/auth/auth_repository';
 import { useSessionStore } from '@/core/state/useSessionStore';
 import { toast } from 'sonner';
 import { db } from '@/core/db/app_database';
-import { Layers, Eye, EyeOff, Lock, User, Sun, Moon, LogIn } from 'lucide-react';
+import { Eye, EyeOff, Lock, User, Sun, Moon, LogIn } from 'lucide-react';
 
 export default function LoginPage() {
     const router = useRouter();
@@ -130,8 +131,8 @@ export default function LoginPage() {
                 <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-blue-600/20 blur-[60px] pointer-events-none" />
 
                 {/* Emblem */}
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg p-3 mb-3 z-10">
-                    <Layers className="w-8 h-8 text-white stroke-[2.2]" />
+                <div className="relative w-16 h-16 overflow-hidden rounded-2xl border border-amber-300/30 bg-[#241a1b] shadow-lg mb-3 z-10">
+                    <Image src="/falcon-emblem.webp" alt="شعار Falcon ERP" fill sizes="64px" className="object-cover" priority />
                 </div>
 
                 <h1 className="text-2xl font-black text-white tracking-tight z-10">

@@ -34,14 +34,14 @@ export const SupportModal: React.FC<SupportModalProps> = ({ isOpen, onClose }) =
   const [copied, setCopied] = useState(false);
   const { currentUser } = useSessionStore();
 
-  const SUPPORT_PHONE = '01116603371';
-  const SUPPORT_PHONE_FORMATTED = '0111 660 3371';
+  const SUPPORT_PHONE = '01034145441';
+  const SUPPORT_PHONE_FORMATTED = '0103 414 5441';
   const userName = currentUser?.full_name || currentUser?.username || '';
 
   const defaultMessage = encodeURIComponent(
     `السلام عليكم، أحتاج مساعدة في نظام Falcon ERP.${userName ? `\nالمستخدم: ${userName}` : ''}`
   );
-  const whatsappUrl = `https://wa.me/201116603371?text=${defaultMessage}`;
+  const whatsappUrl = `https://wa.me/201034145441?text=${defaultMessage}`;
 
   useEffect(() => {
     setMounted(true);

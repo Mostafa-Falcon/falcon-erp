@@ -29,7 +29,8 @@ import {
     RefreshCw,
     User,
     Truck,
-    Handshake
+    Handshake,
+    Wallet
 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 
@@ -153,6 +154,34 @@ export function ContactForm({ orgId, initial, presetType, onSaved }: ContactForm
                                 >
                                     <Truck className="w-4 h-4 text-emerald-600" />
                                     <span>مورد (مشتريات وبضاعة)</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setType('lender')}
+                                    className={cn(
+                                        "flex items-center gap-3 p-3.5 rounded-2xl border text-xs font-black transition-all cursor-pointer",
+                                        type === 'lender'
+                                            ? "bg-amber-50/90 border-amber-500 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 shadow-xs ring-1 ring-amber-500/30"
+                                            : "border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900"
+                                    )}
+                                >
+                                    <Wallet className="w-4 h-4 text-amber-600" />
+                                    <span>قارض — أقرض المنشأة مالًا</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setType('borrower')}
+                                    className={cn(
+                                        "flex items-center gap-3 p-3.5 rounded-2xl border text-xs font-black transition-all cursor-pointer",
+                                        type === 'borrower'
+                                            ? "bg-rose-50/90 border-rose-500 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 shadow-xs ring-1 ring-rose-500/30"
+                                            : "border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900"
+                                    )}
+                                >
+                                    <ArrowUpRight className="w-4 h-4 text-rose-600" />
+                                    <span>مقترض — المنشأة أقرضته مالًا</span>
                                 </button>
 
                                 <button

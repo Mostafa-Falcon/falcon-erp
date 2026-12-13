@@ -661,7 +661,7 @@ export default function SettingsPage() {
  <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 flex items-start gap-2.5 text-2xs font-semibold text-amber-900 dark:text-amber-300">
  <Lock className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
  <span>
- لا يمكن تغيير نوع النشاط التجاري بعد تفعيل الحساب والاشتراك لضمان تكامل القيود المحاسبية والفواتير. للتعديل أو الترقية، يرجى التواصل مع إدارة المنظومة والدعم الفني عبر الواتساب على رقم <strong>01116603371</strong>.
+ لا يمكن تغيير نوع النشاط التجاري بعد تفعيل الحساب والاشتراك لضمان تكامل القيود المحاسبية والفواتير. للتعديل أو الترقية، يرجى التواصل مع إدارة المنظومة والدعم الفني عبر الواتساب على رقم <strong>01034145441</strong>.
  </span>
  </div>
  )}

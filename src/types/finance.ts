@@ -35,6 +35,7 @@ export interface ExpenseCategory {
 export interface Expense {
  id: EntityId;
  org_id: EntityId;
+ branch_id?: EntityId | null;
  category_id: EntityId;
  treasury_id: EntityId;
  shift_id?: EntityId | null;
@@ -53,6 +54,7 @@ export type VoucherType ='receipt'|'payment'; // قبض أو صرف
 export interface FinancialVoucher {
  id: EntityId;
  org_id: EntityId;
+ branch_id?: EntityId | null;
  voucher_no: string;
  type: VoucherType;
  treasury_id: EntityId;

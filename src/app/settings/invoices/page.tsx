@@ -65,7 +65,7 @@ function InvoiceSettingsContent() {
 
   // Institution placeholders
   const [orgName, setOrgName] = useState('مؤسستي');
-  const [taxNumberVal, setTaxNumberVal] = useState('123-456-789');
+  const [taxNumberVal, setTaxNumberVal] = useState('');
   const [currencySymbol, setCurrencySymbol] = useState('ج.م');
   const [subTier, setSubTier] = useState('standard');
   const [invoiceLogoUrl, setInvoiceLogoUrl] = useState('');
@@ -73,7 +73,7 @@ function InvoiceSettingsContent() {
 
   const perms = getSubscriptionPermissions(subTier);
 
-  const DEFAULT_FOOTER_NOTE = `نرجو من عملائنا الكرام مراجعة البضاعة والفاتورة خلال اسبوع من تاريخ الاستلام وتطبقا بالنواقص ولسنا مسئولين عن اى شئ بعد ذلك - لا يوجد لدينا مرتجع للبطارية وأدوات الكهرباء\n📲 01100957180 خط طحيمر | 📍 أبيس 3 / 11`;
+  const DEFAULT_FOOTER_NOTE = 'شكرًا لثقتكم بنا. نرجو مراجعة تفاصيل الفاتورة والاحتفاظ بها للرجوع إليها عند الحاجة.';
 
   // Load layout configurations on mount
   useEffect(() => {
@@ -90,7 +90,7 @@ function InvoiceSettingsContent() {
         if (orgRec) {
           setOrgName(orgRec.name || 'مؤسستي');
           setSubTier(orgRec.subscription_tier || 'pro');
-          setTaxNumberVal(orgRec.tax_number || '123-456-789');
+          setTaxNumberVal(orgRec.tax_number || '');
           if (orgRec.logo_url) setInvoiceLogoUrl(orgRec.logo_url);
           if (orgRec.invoice_header) setInvoiceHeader(orgRec.invoice_header);
           if (orgRec.invoice_footer) setInvoiceFooter(orgRec.invoice_footer);
@@ -110,7 +110,7 @@ function InvoiceSettingsContent() {
           setBluetoothDeviceName(parsed.bluetoothDeviceName || '');
           setInvoiceHeader(parsed.invoiceHeader || orgRec?.invoice_header || '');
           setInvoiceFooter(parsed.invoiceFooter || orgRec?.invoice_footer || DEFAULT_FOOTER_NOTE);
-          setInvoiceLogoUrl(parsed.invoiceLogoUrl || orgRec?.logo_url || '');
+          setInvoiceLogoUrl(orgRec?.logo_url || '');
           setShowOrgLogo(parsed.showOrgLogo !== false);
           setShowTaxNumber(parsed.showTaxNumber !== false);
           setShowExpiryDate(!!parsed.showExpiryDate);
@@ -152,42 +152,33 @@ function InvoiceSettingsContent() {
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !orgId) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('حجم الشعار يجب ألا يتجاوز 5 ميجابايت');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      toast.error('صيغة الشعار يجب أن تكون PNG أو JPG أو WEBP.');
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      toast.error('حجم الشعار يجب ألا يتجاوز 1 ميجابايت.');
       return;
     }
 
+    setIsSaving(true);
     try {
-      setIsSaving(true);
-      toast.info('جاري تجهيز ورفع الشعار سحابياً...');
-
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const base64Data = event.target?.result as string;
-        setInvoiceLogoUrl(base64Data);
-
-        // Upload to Supabase Storage
-        try {
-          const { supabase } = await import('@/core/supabase/supabase_client');
-          const ext = file.name.split('.').pop() || 'png';
-          const fileName = `${orgId}/logo_${Date.now()}.${ext}`;
-
-          await supabase.storage
-            .from('organization-assets')
-            .upload(fileName, file, { upsert: true, cacheControl: '3600' });
-        } catch (storageErr) {
-          console.warn('[Storage] Upload notice:', storageErr);
-        }
-
-        const { SettingsRepository } = await import('@/modules/settings/settings_repository');
-        await SettingsRepository.updateOrganization(orgId, { logo_url: base64Data });
-        toast.success('تم رفع شعار المنشأة وحفظه بنجاح!');
-      };
-      reader.readAsDataURL(file);
-    } catch (err) {
-      console.error('Logo upload error:', err);
-      toast.error('حدث خطأ أثناء رفع الشعار');
+      const { supabase } = await import('@/core/supabase/supabase_client');
+      const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const objectPath = `${orgId}/invoice-logo-${Date.now()}.${extension}`;
+      const { error: uploadError } = await supabase.storage
+        .from('organization-branding')
+        .upload(objectPath, file, { contentType: file.type, upsert: true, cacheControl: '3600' });
+      if (uploadError) throw uploadError;
+      const { data: publicUrl } = supabase.storage.from('organization-branding').getPublicUrl(objectPath);
+      setInvoiceLogoUrl(publicUrl.publicUrl);
+      await SettingsRepository.updateOrganization(orgId, { logo_url: publicUrl.publicUrl });
+      toast.success('تم رفع شعار المنشأة وحفظ رابطه الآمن.');
+    } catch (error) {
+      console.error('[Organization Branding] Logo upload failed:', error);
+      toast.error(error instanceof Error ? error.message : 'تعذر رفع شعار المنشأة.');
     } finally {
       setIsSaving(false);
     }
@@ -198,19 +189,15 @@ function InvoiceSettingsContent() {
       setIsSaving(true);
       setInvoiceLogoUrl('');
 
-      // Clean up storage bucket objects for this org in Supabase Storage
+      // Remove only the currently assigned object; do not delete other tenant assets.
       try {
-        const { supabase } = await import('@/core/supabase/supabase_client');
-        const { data: list } = await supabase.storage
-          .from('organization-assets')
-          .list(orgId);
-
-        if (Array.isArray(list) && list.length > 0) {
-          const filesToRemove = list.map((f) => `${orgId}/${f.name}`);
-          await supabase.storage.from('organization-assets').remove(filesToRemove);
+        if (invoiceLogoUrl.includes('/storage/v1/object/public/organization-branding/')) {
+          const objectPath = invoiceLogoUrl.split('/storage/v1/object/public/organization-branding/')[1].split('?')[0];
+          const { supabase } = await import('@/core/supabase/supabase_client');
+          await supabase.storage.from('organization-branding').remove([decodeURIComponent(objectPath)]);
         }
       } catch (storageErr) {
-        console.warn('[Storage] Remove notice:', storageErr);
+        console.warn('[Storage] Logo cleanup notice:', storageErr);
       }
 
       const { SettingsRepository } = await import('@/modules/settings/settings_repository');
@@ -264,7 +251,6 @@ function InvoiceSettingsContent() {
         bluetoothDeviceName,
         invoiceHeader,
         invoiceFooter,
-        invoiceLogoUrl,
         showOrgLogo,
         showTaxNumber,
         showExpiryDate,
@@ -282,15 +268,12 @@ function InvoiceSettingsContent() {
           'إعدادات وتخصيص شكل ومقاسات وقوالب طباعة الفواتير الكاشير والإيصالات'
         ),
         SettingsRepository.updateOrganization(orgId, {
-          logo_url: invoiceLogoUrl,
           invoice_header: invoiceHeader,
           invoice_footer: invoiceFooter,
-          phone: '01100957180',
-          address: 'أبيس 3 / 11',
         }),
       ]);
 
-      toast.success('تم حفظ إعدادات وقياسات الفاتورة والنصوص وشعار المنشأة بنجاح');
+      toast.success('تم حفظ إعدادات وقياسات الفاتورة والنصوص بنجاح');
     } catch (err) {
       console.error('Error saving invoice settings:', err);
       toast.error('حدث خطأ أثناء حفظ الإعدادات');

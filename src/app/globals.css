@@ -83,49 +83,49 @@
  * Raw palette — Light Theme (Modern Crisp Slate & Royal Blue)
  * ------------------------------------------------------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
+  --background: #faf7f2;
+  --foreground: #24191a;
+  --card: #fffdf9;
+  --card-foreground: #24191a;
+  --popover: #fffdf9;
+  --popover-foreground: #24191a;
+  --primary: #9A2634;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #f8fafc;
-  --accent-foreground: #0f172a;
+  --secondary: #f1e9df;
+  --secondary-foreground: #39282a;
+  --muted: #f3ece3;
+  --muted-foreground: #786a60;
+  --accent: #f7eee2;
+  --accent-foreground: #39282a;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #2563eb;
+  --border: #e6d9ca;
+  --input: #e6d9ca;
+  --ring: #9A2634;
   --radius: 0.75rem;
 
   /* Product surfaces */
-  --bg-app: #f8fafc;
-  --bg-surface: #ffffff;
-  --bg-surface-2: #f1f5f9;
-  --border-color: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --bg-app: #faf7f2;
+  --bg-surface: #fffdf9;
+  --bg-surface-2: #f3ece3;
+  --border-color: #e6d9ca;
+  --text-primary: #24191a;
+  --text-secondary: #66544d;
+  --text-muted: #9a887b;
 
   /* Brand + module accents */
-  --brand: #2563eb;
-  --brand-hover: #1d4ed8;
-  --items: #10b981;
-  --items-hover: #059669;
-  --sales: #d9008f;
-  --sales-hover: #c20080;
-  --purchases: #f59e0b;
-  --purchases-hover: #d97706;
-  --inventory: #0ea5e9;
-  --inventory-hover: #0284c7;
-  --admin: #6366f1;
-  --admin-hover: #4f46e5;
+  --brand: #9A2634;
+  --brand-hover: #7F202C;
+  --items: #9b7436;
+  --items-hover: #805d2b;
+  --sales: #9a2634;
+  --sales-hover: #7f202c;
+  --purchases: #c49a52;
+  --purchases-hover: #a9823f;
+  --inventory: #527c75;
+  --inventory-hover: #3f655f;
+  --admin: #71313b;
+  --admin-hover: #59252e;
 }
 
 /* ------------------------------------------------------------------------- *
@@ -133,46 +133,46 @@
  * ------------------------------------------------------------------------- */
 .dark,
 [data-theme='dark'] {
-  --background: #090d16;
-  --foreground: #f8fafc;
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
-  --popover: #0f172a;
-  --popover-foreground: #f8fafc;
-  --primary: #3b82f6;
+  --background: #100b0c;
+  --foreground: #f7f0e7;
+  --card: #1a1213;
+  --card-foreground: #f7f0e7;
+  --popover: #1a1213;
+  --popover-foreground: #f7f0e7;
+  --primary: #B33B42;
   --primary-foreground: #ffffff;
-  --secondary: #1e293b;
-  --secondary-foreground: #f8fafc;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --accent: #1e293b;
-  --accent-foreground: #f8fafc;
+  --secondary: #2a1c1d;
+  --secondary-foreground: #f2e6d8;
+  --muted: #24191a;
+  --muted-foreground: #b8a797;
+  --accent: #342224;
+  --accent-foreground: #f2e6d8;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #1e293b;
-  --input: #1e293b;
-  --ring: #3b82f6;
+  --border: #3b2928;
+  --input: #3b2928;
+  --ring: #C49A52;
 
-  --bg-app: #090d16;
-  --bg-surface: #0f172a;
-  --bg-surface-2: #162032;
-  --border-color: #1e293b;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --bg-app: #100b0c;
+  --bg-surface: #1a1213;
+  --bg-surface-2: #24191a;
+  --border-color: #3b2928;
+  --text-primary: #f7f0e7;
+  --text-secondary: #c8b7a7;
+  --text-muted: #9a887b;
 
-  --brand: #3b82f6;
-  --brand-hover: #60a5fa;
-  --items: #10b981;
-  --items-hover: #059669;
-  --sales: #e5399f;
-  --sales-hover: #d9008f;
-  --purchases: #f59e0b;
-  --purchases-hover: #d97706;
-  --inventory: #0ea5e9;
-  --inventory-hover: #0284c7;
-  --admin: #6366f1;
-  --admin-hover: #4f46e5;
+  --brand: #B33B42;
+  --brand-hover: #D05A5E;
+  --items: #c49a52;
+  --items-hover: #d6b16e;
+  --sales: #b33b42;
+  --sales-hover: #d05a5e;
+  --purchases: #d0a45b;
+  --purchases-hover: #e0bb78;
+  --inventory: #6d9b91;
+  --inventory-hover: #86b2a8;
+  --admin: #a04a52;
+  --admin-hover: #bd626a;
 }
 
 @layer base {

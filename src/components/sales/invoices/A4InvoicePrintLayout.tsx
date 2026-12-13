@@ -33,7 +33,7 @@ export function A4InvoicePrintLayout({
   }, [items]);
 
   useEffect(() => {
-    const DEFAULT_NOTE = `نرجو من عملائنا الكرام مراجعة البضاعة والفاتورة خلال اسبوع من تاريخ الاستلام وتطبقا بالنواقص ولسنا مسئولين عن اى شئ بعد ذلك - لا يوجد لدينا مرتجع للبطارية وأدوات الكهرباء\n📲 01100957180 خط طحيمر | 📍 أبيس 3 / 11`;
+    const DEFAULT_NOTE = 'شكرًا لثقتكم بنا. نرجو مراجعة تفاصيل الفاتورة والاحتفاظ بها للرجوع إليها عند الحاجة.';
 
     if (!invoice?.org_id) return;
     import('@/core/db/app_database').then(async ({ db }) => {
@@ -64,11 +64,13 @@ export function A4InvoicePrintLayout({
 
   if (!invoice) return null;
 
-  const orgName = orgRec?.name || 'شركة الكميلي للتوريدات العمومية';
+  const orgName = orgRec?.name || 'اسم المنشأة';
   const logoUrl = orgRec?.logo_url;
-  const phone = orgRec?.phone || '01100957180';
-  const address = orgRec?.address || 'أبيس 3 / 11';
-  const taxNumber = orgRec?.tax_number || '123-456-789';
+  const phone = orgRec?.phone || ''; 
+  const address = orgRec?.address || ''; 
+  const taxNumber = orgRec?.tax_number || ''; 
+  const brandPrimary = /^#[\da-f]{6}$/i.test(orgRec?.brand_primary_color || '') ? orgRec!.brand_primary_color! : '#9A2634';
+  const brandAccent = /^#[\da-f]{6}$/i.test(orgRec?.brand_accent_color || '') ? orgRec!.brand_accent_color! : '#C49A52';
 
   return (
     <div className="hidden print:block print:fixed print:inset-0 print:z-[99999] print:bg-white print:p-0 print:m-0" dir="rtl">
@@ -91,9 +93,9 @@ export function A4InvoicePrintLayout({
         }
       `}</style>
 
-      <div className="max-w-[210mm] mx-auto p-8 text-black text-right font-sans text-sm leading-relaxed border border-slate-300 rounded-xl my-4">
+      <div className="max-w-[210mm] mx-auto p-8 text-black text-right font-sans text-sm leading-relaxed border rounded-xl my-4" style={{ borderColor: brandAccent }}>
         {/* Company Header & Logo */}
-        <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4 mb-6">
+        <div className="flex items-center justify-between border-b-2 pb-4 mb-6" style={{ borderColor: brandPrimary }}>
           <div className="flex items-center gap-4">
             {logoUrl && (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -110,7 +112,7 @@ export function A4InvoicePrintLayout({
           </div>
 
           <div className="text-left space-y-1">
-            <div className="inline-block bg-slate-900 text-white px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider">
+            <div className="inline-block text-white px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider" style={{ backgroundColor: brandPrimary }}>
               فاتورة مبيعات ضريبية
             </div>
             <div className="text-sm font-black font-mono text-slate-900 pt-1">#{invoice.invoice_number}</div>
@@ -165,7 +167,7 @@ export function A4InvoicePrintLayout({
 
         {/* Line Items Table */}
         <table className="w-full text-right text-xs border border-slate-300 rounded-lg overflow-hidden mb-6">
-          <thead className="bg-slate-900 text-white font-black">
+          <thead className="text-white font-black" style={{ backgroundColor: brandPrimary }}>
             <tr>
               <th className="py-2.5 px-3 w-10 text-center">#</th>
               <th className="py-2.5 px-3">بيان الصنف والمنتج</th>

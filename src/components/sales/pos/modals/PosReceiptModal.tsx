@@ -72,15 +72,14 @@ export function PosReceiptModal({ invoice, onClose }: PosReceiptModalProps) {
       <ThermalReceiptPrintLayout
         invoice={invoice}
         items={items}
-        orgName={org?.name || 'شركة الكميلي للتوريدات العمومية'}
+        orgName={org?.name || 'اسم المنشأة'}
         logoUrl={org?.logo_url}
-        phone={org?.phone || '01100957180'}
-        address={org?.address || 'أبيس 3 / 11'}
+        brandPrimaryColor={org?.brand_primary_color}
+        brandAccentColor={org?.brand_accent_color}
+        phone={org?.phone || ''}
+        address={org?.address || ''}
         headerNote={org?.invoice_header}
-        footerNote={
-          org?.invoice_footer ||
-          'نرجو من عملائنا الكرام مراجعة البضاعة والفاتورة خلال اسبوع من تاريخ الاستلام وتطبقا بالنواقص ولسنا مسئولين عن اى شئ بعد ذلك - لا يوجد لدينا مرتجع للبطارية وأدوات الكهرباء\n📲 01100957180 خط طحيمر | 📍 أبيس 3 / 11'
-        }
+        footerNote={org?.invoice_footer}
       />
     </>
   );

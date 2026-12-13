@@ -168,6 +168,19 @@ export default function PayrollPage() {
  }
  };
 
+ const handleApprove = async (statement: EmployeeSalaryStatement) => {
+  setIsProcessing(true);
+  try {
+   await SalaryRepository.approveStatement(statement.id, currentUser?.id);
+   toast.success('تم اعتماد مسير الراتب. أصبح جاهزًا للصرف.');
+   await loadData();
+  } catch (err) {
+   toast.error(err instanceof Error ? err.message : 'تعذر اعتماد مسير الراتب.');
+  } finally {
+   setIsProcessing(false);
+  }
+ };
+
  const handleMarkPaid = async () => {
  if (!selectedStmt || !targetTreasuryId) {
  toast.error('يرجى اختيار الخزينة');
@@ -394,10 +407,16 @@ export default function PayrollPage() {
  <DropdownMenuItem onClick={() => handleOpenEdit(s)} className="gap-3 font-bold text-xs py-3.5 px-3 rounded-xl cursor-pointer">
  <Edit2 className="w-4 h-4 text-blue-500"/> تعديل المستحقات والبدلات
  </DropdownMenuItem>
- <DropdownMenuItem onClick={() => { setSelectedStmt(s); setPayDialogOpen(true); }} className="gap-3 font-bold text-xs py-3.5 px-3 rounded-xl text-emerald-600 cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/20">
- <CheckCircle2 className="w-4 h-4"/> اعتماد وصرف الراتب
+ <DropdownMenuItem onClick={() => void handleApprove(s)} disabled={isProcessing} className="gap-3 font-bold text-xs py-3.5 px-3 rounded-xl text-blue-600 cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-950/20">
+ <CheckCircle2 className="w-4 h-4"/> اعتماد مسير الراتب
  </DropdownMenuItem>
  </>
+ )}
+
+ {s.status === 'approved' && (
+ <DropdownMenuItem onClick={() => { setSelectedStmt(s); setPayDialogOpen(true); }} className="gap-3 font-bold text-xs py-3.5 px-3 rounded-xl text-emerald-600 cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/20">
+ <Wallet className="w-4 h-4"/> صرف الراتب المعتمد
+ </DropdownMenuItem>
  )}
 
  {s.status ==='paid'&& (
@@ -407,9 +426,11 @@ export default function PayrollPage() {
  )}
 
  <DropdownMenuSeparator className="my-2 opacity-50"/>
+ {s.status === 'draft' && (
  <DropdownMenuItem onClick={() => handleDelete(s.id)} className="gap-3 font-bold text-xs py-3.5 px-3 rounded-xl text-red-600 cursor-pointer hover:bg-red-50 dark:hover:bg-red-950/20">
- <Trash2 className="w-4 h-4"/> حذف من هذا المسير
+ <Trash2 className="w-4 h-4"/> حذف المسودة
  </DropdownMenuItem>
+ )}
  </DropdownMenuContent>
  </DropdownMenu>
  </TableCell>
@@ -563,7 +584,7 @@ export default function PayrollPage() {
  <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center shrink-0">
  <AlertCircle className="w-5 h-5 text-amber-600"/>
  </div>
- <p className="text-2xs font-bold text-amber-800 dark:text-amber-500 leading-relaxed pt-1">عند الضغط على تأكيد، سيتم خصم المبلغ من الخزينة المختارة وتسجيل العملية كقيد مصروفات رواتب آلياً.</p>
+ <p className="text-2xs font-bold text-amber-800 dark:text-amber-500 leading-relaxed pt-1">هذا المسير معتمد. عند التأكيد ستُسجل حركة الخزينة وسند الصرف والقيد المحاسبي معًا في معاملة محلية واحدة؛ وإذا فشل أي جزء فلن يُسجل الصرف جزئيًا.</p>
  </div>
  </div>
 

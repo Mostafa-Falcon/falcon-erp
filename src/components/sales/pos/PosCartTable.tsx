@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from'react';
+import React, { useEffect, useRef, useState } from'react';
 import {
  Barcode,
  Trash2,
@@ -43,6 +43,8 @@ interface PosCartTableProps {
  isReadingScale: boolean;
  onUnitChange: (key: string, newUnitId: string, factor: number, price?: number) => void;
  onToggleLinePriceTier?: (key: string) => void;
+ canEditPrice?: boolean;
+ onSetLinePrice?: (key: string, price: number) => void;
  lastAddedKey?: string | null;
  onFocusSearch?: () => void;
 }
@@ -64,6 +66,8 @@ export function PosCartTable({
  isReadingScale,
  onUnitChange,
  onToggleLinePriceTier,
+ canEditPrice = false,
+ onSetLinePrice,
  lastAddedKey,
  onFocusSearch,
 }: PosCartTableProps) {
@@ -73,6 +77,29 @@ export function PosCartTable({
 
  // Refs for auto-focusing on quantity inputs
  const qtyInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+ const [editingPriceKey, setEditingPriceKey] = useState<string | null>(null);
+ const [editingPriceValue, setEditingPriceValue] = useState('');
+ const cancelPriceEditRef = useRef(false);
+
+ const beginPriceEdit = (key: string, price: number) => {
+  cancelPriceEditRef.current = false;
+  setEditingPriceKey(key);
+  setEditingPriceValue(String(price));
+ };
+ const commitPriceEdit = (key: string) => {
+  if (cancelPriceEditRef.current) {
+   cancelPriceEditRef.current = false;
+   return;
+  }
+  if (editingPriceKey !== key) return;
+  const parsed = Number(editingPriceValue);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+   setEditingPriceKey(null);
+   return;
+  }
+  onSetLinePrice?.(key, Number(parsed.toFixed(2)));
+  setEditingPriceKey(null);
+ };
 
  // Auto-focus on newly added line's quantity input
  useEffect(() => {
@@ -297,9 +324,18 @@ export function PosCartTable({
 
  {/* Pricing info */}
  <div className="text-left flex flex-col items-end">
- <div className="text-3xs text-slate-400 font-mono">
- {line.price.toFixed(2)} ج.م × {line.qty}
- </div>
+ {editingPriceKey === line.key ? (
+  <input autoFocus type="number" min="0" step="0.01" value={editingPriceValue}
+   onChange={(e) => setEditingPriceValue(e.target.value)}
+   onBlur={() => commitPriceEdit(line.key)}
+   onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { cancelPriceEditRef.current = true; setEditingPriceKey(null); } }}
+   className="w-24 rounded-lg border border-amber-300 bg-white px-2 py-1 text-left text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-amber-400" aria-label="سعر البيع الجديد" />
+ ) : (
+  <div className="text-3xs text-slate-400 font-mono">{line.price.toFixed(2)} ج.م × {line.qty}</div>
+ )}
+ {canEditPrice && editingPriceKey !== line.key && (
+  <button type="button" onClick={() => beginPriceEdit(line.key, line.price)} className="mt-1 rounded-md border border-amber-200 px-2 py-0.5 text-4xs font-bold text-amber-700 hover:bg-amber-50 dark:border-amber-900 dark:text-amber-300">تعديل السعر</button>
+ )}
  <div className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
  {totalLineVal.toFixed(2)} <span className="text-3xs font-normal text-slate-400">ج.م</span>
  </div>
@@ -712,8 +748,17 @@ export function PosCartTable({
 
  {/* Unit Price */}
  <td className="py-3.5 px-3 text-center font-mono font-bold text-sm text-slate-800 dark:text-slate-200">
+ {editingPriceKey === line.key ? (
+  <input autoFocus type="number" min="0" step="0.01" value={editingPriceValue}
+   onChange={(e) => setEditingPriceValue(e.target.value)}
+   onBlur={() => commitPriceEdit(line.key)}
+   onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { cancelPriceEditRef.current = true; setEditingPriceKey(null); } }}
+   className="w-24 rounded-lg border border-amber-300 bg-white px-2 py-1 text-center text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-amber-400" aria-label="سعر البيع الجديد" />
+ ) : (<>
  {line.price.toFixed(2)}{''}
  <span className="text-3xs font-normal text-slate-400">ج.م</span>
+ {canEditPrice && <button type="button" onClick={() => beginPriceEdit(line.key, line.price)} className="mt-1 block mx-auto rounded-md border border-amber-200 px-2 py-0.5 text-4xs font-bold text-amber-700 hover:bg-amber-50 dark:border-amber-900 dark:text-amber-300">تعديل السعر</button>}
+ </>)}
  {product?.has_dual_pricing && onToggleLinePriceTier && (
  <div className="mt-1">
  <button

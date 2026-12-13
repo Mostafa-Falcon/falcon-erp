@@ -53,9 +53,12 @@ export interface EmployeeSalaryStatement {
  overtime?: number;
  deductions: number;
  loan_deduction?: number;
+ employee_deduction_amount?: number;
  net_salary: number;
  notes?: string;
  status:'draft'|'approved'|'paid'|'cancelled';
+ approved_by?: EntityId | null;
+ approved_at?: ISODateString | null;
  paid_at?: ISODateString | null;
  treasury_id?: EntityId | null; // Account used for payment
  payment_voucher_id?: EntityId | null; // Financial voucher issued on payment
@@ -75,6 +78,9 @@ export interface EmployeeAdvance {
  employee_id: EntityId;
  adjustment_type: EmployeeAdvanceType;
  amount: number;
+ remaining_amount?: number;
+ deducted_amount?: number;
+ paid_at?: ISODateString | null;
  reason?: string;
  status: EmployeeAdvanceStatus;
  approved_by?: EntityId | null;

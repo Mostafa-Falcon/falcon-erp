@@ -3,7 +3,7 @@
 import React from 'react';
 import { formatNumber } from '@/lib/format';
 import { renderCode128Svg } from '@/lib/code128';
-import type { SalesInvoice, SalesInvoiceItem } from '@/types';
+import type { SalesInvoice, SalesInvoiceItem, Organization } from '@/types';
 
 interface ThermalReceiptPrintLayoutProps {
   invoice: SalesInvoice | null;
@@ -20,16 +20,18 @@ interface ThermalReceiptPrintLayoutProps {
   showBarcode?: boolean;
   showCustomer?: boolean;
   paperSize?: string;
+  brandPrimaryColor?: string;
+  brandAccentColor?: string;
 }
 
 export function ThermalReceiptPrintLayout({
   invoice,
   items = [],
-  orgName = 'شركة الكميلي للتوريدات العمومية',
+  orgName,
   logoUrl,
   taxNumber,
-  phone = '01100957180',
-  address = 'أبيس 3 / 11',
+  phone,
+  address,
   headerNote,
   footerNote: propFooterNote,
   currencySymbol = 'ج.م',
@@ -37,14 +39,27 @@ export function ThermalReceiptPrintLayout({
   showBarcode = true,
   showCustomer = true,
   paperSize = '80mm',
+  brandPrimaryColor,
+  brandAccentColor,
 }: ThermalReceiptPrintLayoutProps) {
   const [footerNote, setFooterNote] = React.useState<string>(propFooterNote || '');
+  const [orgRec, setOrgRec] = React.useState<Organization | null>(null);
+  const safePrimary = /^#[\da-f]{6}$/i.test(brandPrimaryColor || orgRec?.brand_primary_color || '') ? (brandPrimaryColor || orgRec?.brand_primary_color || '#9A2634') : '#9A2634';
+  const safeAccent = /^#[\da-f]{6}$/i.test(brandAccentColor || orgRec?.brand_accent_color || '') ? (brandAccentColor || orgRec?.brand_accent_color || '#C49A52') : '#C49A52';
+  const effectiveLogo = logoUrl ?? orgRec?.logo_url;
+  const effectiveOrgName = orgName || orgRec?.name || 'Falcon ERP';
+  const effectivePhone = phone || orgRec?.phone || '';
+  const effectiveAddress = address || orgRec?.address || '';
+  const effectiveTaxNumber = taxNumber || orgRec?.tax_number || '';
+  const effectiveHeaderNote = headerNote || orgRec?.invoice_header || ''; 
 
   React.useEffect(() => {
-    const DEFAULT_NOTE = `نرجو من عملائنا الكرام مراجعة البضاعة والفاتورة خلال اسبوع من تاريخ الاستلام وتطبقا بالنواقص ولسنا مسئولين عن اى شئ بعد ذلك - لا يوجد لدينا مرتجع للبطارية وأدوات الكهرباء\n📲 01100957180 خط طحيمر | 📍 أبيس 3 / 11`;
+    const DEFAULT_NOTE = 'شكرًا لثقتكم بنا. نرجو مراجعة تفاصيل الفاتورة والاحتفاظ بها للرجوع إليها عند الحاجة.';
 
     if (!invoice?.org_id) return;
     import('@/core/db/app_database').then(async ({ db }) => {
+      const organization = await db.organizations.get(invoice.org_id);
+      if (organization) setOrgRec(organization);
       const savedCfg = await db.app_settings.get('invoice_page_config');
       if (savedCfg?.value) {
         try {
@@ -94,20 +109,20 @@ export function ThermalReceiptPrintLayout({
 
       <div className={`mx-auto ${widthClass} p-3 text-black text-right font-sans text-xs leading-snug`}>
         {/* Header / Logo / Company Info */}
-        <div className="text-center border-b border-dashed border-black pb-3 mb-2 space-y-1">
-          {showLogo && logoUrl && (
+        <div className="text-center border-b border-dashed pb-3 mb-2 space-y-1" style={{ borderColor: safeAccent }}>
+          {showLogo && effectiveLogo && (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={logoUrl} alt="Logo" className="w-16 h-16 object-contain mx-auto mb-1" />
+            <img src={effectiveLogo} alt="Logo" className="w-16 h-16 object-contain mx-auto mb-1" />
           )}
-          <h2 className="text-sm font-black tracking-tight">{orgName}</h2>
-          {phone && <p className="text-4xs font-mono font-bold">📲 {phone}</p>}
-          {address && <p className="text-4xs font-bold">📍 {address}</p>}
-          {taxNumber && <p className="text-4xs font-mono">الرقم الضريبي: {taxNumber}</p>}
-          {headerNote && <p className="text-4xs font-bold pt-1 border-t border-slate-200 mt-1">{headerNote}</p>}
+          <h2 className="text-sm font-black tracking-tight" style={{ color: safePrimary }}>{effectiveOrgName}</h2>
+          {effectivePhone && <p className="text-4xs font-mono font-bold">📲 {effectivePhone}</p>}
+          {effectiveAddress && <p className="text-4xs font-bold">📍 {effectiveAddress}</p>}
+          {effectiveTaxNumber && <p className="text-4xs font-mono">الرقم الضريبي: {effectiveTaxNumber}</p>}
+          {effectiveHeaderNote && <p className="text-4xs font-bold pt-1 border-t border-slate-200 mt-1">{effectiveHeaderNote}</p>}
         </div>
 
         {/* Invoice Metadata */}
-        <div className="border-b border-dashed border-black pb-2 mb-2 text-2xs space-y-0.5">
+        <div className="border-b border-dashed pb-2 mb-2 text-2xs space-y-0.5" style={{ borderColor: safeAccent }}>
           <div className="flex justify-between font-bold font-mono">
             <span>رقم الفاتورة:</span>
             <span>#{invoice.invoice_number}</span>

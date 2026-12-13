@@ -68,6 +68,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     useGlobalShortcuts();
 
     const [mounted, setMounted] = useState(false);
+    const [trialBanner, setTrialBanner] = useState<{ visible: boolean; expired: boolean }>({ visible: false, expired: false });
 
     useEffect(() => {
         setMounted(true);
@@ -108,6 +109,45 @@ export const AppShell: React.FC<AppShellProps> = ({
             router.replace('/login');
         }
     }, [mounted, currentUser, router]);
+
+    // Load tenant branding from the authenticated organization's local record.
+    // Invalid CSS values are ignored; Falcon's official palette remains the fallback.
+    useEffect(() => {
+        if (!currentUser?.org_id) return;
+        let cancelled = false;
+        const isHexColor = (value?: string) => !!value && /^#[0-9a-fA-F]{6}$/.test(value);
+        const root = document.documentElement;
+        root.style.setProperty('--primary', '#9A2634');
+        root.style.setProperty('--ring', '#9A2634');
+        root.style.setProperty('--brand', '#9A2634');
+        root.style.setProperty('--brand-hover', '#9A2634');
+        root.style.setProperty('--tenant-accent', '#C49A52');
+        const loadTenantPresentation = async () => {
+            try {
+                const { db } = await import('@/core/db/app_database');
+                const organization = await db.organizations.get(currentUser.org_id);
+                if (cancelled || !organization) return;
+                const trialIsConfigured = organization.subscription_status === 'trial' || organization.subscription_tier === 'trial';
+                const trialExpired = !organization.trial_ends_at || new Date(organization.trial_ends_at).getTime() <= Date.now();
+                setTrialBanner({ visible: trialIsConfigured, expired: trialExpired });
+                const primary = isHexColor(organization.brand_primary_color) ? organization.brand_primary_color! : '#9A2634';
+                const accent = isHexColor(organization.brand_accent_color) ? organization.brand_accent_color! : '#C49A52';
+                root.style.setProperty('--primary', primary);
+                root.style.setProperty('--ring', primary);
+                root.style.setProperty('--brand', primary);
+                root.style.setProperty('--brand-hover', primary);
+                root.style.setProperty('--tenant-accent', accent);
+            } catch (error) {
+                console.warn('[AppShell] Tenant branding unavailable:', error);
+            }
+        };
+        void loadTenantPresentation();
+        window.addEventListener('falcon:organization-updated', loadTenantPresentation);
+        return () => {
+            cancelled = true;
+            window.removeEventListener('falcon:organization-updated', loadTenantPresentation);
+        };
+    }, [currentUser?.org_id]);
 
     // تفعيل المزامنة اللحظية مع Supabase Realtime + دورة سحب (pull) ودفع (push) ذكية
     useEffect(() => {
@@ -211,6 +251,16 @@ export const AppShell: React.FC<AppShellProps> = ({
                         onToggleTheme={toggleTheme}
                         title={title}
                     />
+
+                    {trialBanner.visible && (
+                        <div className="flex items-center justify-between gap-3 border-b border-amber-400/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200">
+                            <span className="flex items-center gap-2">
+                                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                                {trialBanner.expired ? 'انتهت فترة التجربة المجانية — يرجى تفعيل الاشتراك' : 'فترة التجربة المجانية — 48 ساعة من إنشاء الحساب'}
+                            </span>
+                            <a href="/activate" className="font-bold underline underline-offset-2">تفعيل الحساب</a>
+                        </div>
+                    )}
 
                     <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-16 lg:pb-0">
                         <PageContainer>

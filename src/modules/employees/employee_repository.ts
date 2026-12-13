@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from'uuid';
 import { db } from'@/core/db/app_database';
+import { supabase } from '@/core/supabase/supabase_client';
 import { SyncQueueManager } from'@/core/sync/sync_queue_manager';
 import { getSubscriptionPermissions } from'@/core/constants/subscription_profiles';
 import type { User, UserRole } from'@/types';
@@ -30,23 +31,26 @@ export class EmployeeRepository {
  * يُنشئ / يُحدّث / يُجمّد حساب Supabase Auth للموظف (كل الحسابات في auth.users
  * مع user_metadata.org_id حتى يعمل Realtime على كل الأجهزة).
  */
- private static provisionAuthAccount(payload: Record<string, unknown>): void {
- try {
- const res = fetch('/api/auth/provision-user', {
- method:'POST',
- headers: {'Content-Type':'application/json'},
- body: JSON.stringify(payload),
- });
- res
- .then((r) => {
- if (!r.ok) {
- return r.text().then((t) => console.warn('[EmployeeAuth] Provision failed:', t));
- }
- })
- .catch((err: unknown) => console.warn('[EmployeeAuth] Provision error:', err));
- } catch (err) {
- console.warn('[EmployeeAuth] Provision sync error:', err);
- }
+ private static async provisionAuthAccount(payload: Record<string, unknown>): Promise<void> {
+  try {
+   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+   const accessToken = sessionData.session?.access_token;
+   if (sessionError || !accessToken) {
+    console.warn('[EmployeeAuth] Skipped server provisioning: owner session is unavailable.');
+    return;
+   }
+   const response = await fetch('/api/auth/provision-user', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(payload),
+   });
+   if (!response.ok) {
+    const detail = await response.text();
+    console.warn('[EmployeeAuth] Provision failed:', detail);
+   }
+  } catch (error) {
+   console.warn('[EmployeeAuth] Provision request failed:', error);
+  }
  }
 
  /**
@@ -73,7 +77,7 @@ export class EmployeeRepository {
  if (!perms.canManageEmployees) {
  throw new Error(
  perms.reasonIfBlocked ||
-'إنشاء وإضافة حسابات الموظفين غير متاح في الحساب القياسي والتجريبي (متاح ترقيته لباقات VIP عبر لوحة التحكم).'
+'إدارة حسابات الموظفين متاحة ضمن الاشتراك المدفوع؛ يرجى مراجعة حالة الاشتراك أو التواصل مع Logixa.'
  );
  }
  }
@@ -175,8 +179,9 @@ export class EmployeeRepository {
  const employee = await db.users.get(userId);
  if (employee?.email) {
  this.provisionAuthAccount({
- action: nextStatus ?'unban':'ban',
+ action: nextStatus ? 'unban' : 'ban',
  email: employee.email,
+ orgId: employee.org_id,
  });
  }
  return nextStatus;
@@ -194,7 +199,7 @@ export class EmployeeRepository {
 
  // إلغاء وصول حساب auth نهائياً
  if (existing?.email) {
- this.provisionAuthAccount({ action:'ban', email: existing.email });
+ this.provisionAuthAccount({ action: 'ban', email: existing.email, orgId: existing.org_id });
  }
  }
 }

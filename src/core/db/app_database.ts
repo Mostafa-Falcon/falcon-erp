@@ -169,8 +169,8 @@ export class FalconAppDatabase extends Dexie {
 
  treasuries:'id, org_id, branch_id, type, is_default, is_active, sync_status',
  expense_categories:'id, org_id, is_active, sync_status',
- expenses:'id, org_id, category_id, treasury_id, shift_id, created_at, sync_status',
- financial_vouchers:'id, org_id, type, treasury_id, contact_id, shift_id, created_at, sync_status',
+ expenses:'id, org_id, branch_id, category_id, treasury_id, shift_id, created_at, sync_status',
+ financial_vouchers:'id, org_id, branch_id, type, treasury_id, contact_id, shift_id, created_at, sync_status',
 
  cashier_shifts:'id, org_id, branch_id, user_id, treasury_id, status, opened_at, sync_status',
  sales_invoices:'id, org_id, branch_id, warehouse_id, shift_id, invoice_number, customer_id, status, invoice_date, sync_status',
@@ -295,6 +295,12 @@ export class FalconAppDatabase extends Dexie {
  // Incremental upgrade: adds owner/third-party loans (استلافات من الغير).
  this.version(17).stores({
  owner_loans: 'id, org_id, branch_id, lender_id, treasury_id, payee_contact_id, owner_contact_id, loan_date, loan_number, is_reversed, sync_status',
+ });
+
+ // Incremental upgrade: branch attribution indexes for expense and voucher records.
+ this.version(18).stores({
+ expenses: 'id, org_id, branch_id, category_id, treasury_id, shift_id, created_at, sync_status',
+ financial_vouchers: 'id, org_id, branch_id, type, treasury_id, contact_id, shift_id, created_at, sync_status',
  });
  }
 }

@@ -351,11 +351,23 @@ export class AuthRepository {
 						}
 
 						// Check if user exists in public.users
-						const { data: cloudUser } = await supabase
+						let { data: cloudUser } = await supabase
 							.from('users')
 							.select('*')
 							.eq('id', authUser.id)
 							.maybeSingle();
+
+						// Employee app-user IDs are generated independently from auth.users IDs.
+						// Resolve the linked tenant profile by verified email + JWT tenant metadata as a safe fallback.
+						if (!cloudUser && authUser.email && authUser.user_metadata?.org_id) {
+							const { data: linkedProfile } = await supabase
+								.from('users')
+								.select('*')
+								.eq('email', authUser.email.toLowerCase())
+								.eq('org_id', authUser.user_metadata.org_id)
+								.maybeSingle();
+							cloudUser = linkedProfile;
+						}
 
 						if (cloudUser) {
 							if (cloudUser.is_active === false) {

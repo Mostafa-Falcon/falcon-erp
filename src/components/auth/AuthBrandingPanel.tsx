@@ -1,5 +1,6 @@
 import React from 'react';
-import { ShieldCheck, Zap, RefreshCw, Layers, TrendingUp } from 'lucide-react';
+import Image from 'next/image';
+import { ShieldCheck, Zap, RefreshCw, TrendingUp } from 'lucide-react';
 
 interface AuthBrandingPanelProps {
     mode?: 'login' | 'register';
@@ -27,11 +28,8 @@ export const AuthBrandingPanel: React.FC<AuthBrandingPanelProps> = ({ mode = 'lo
                 {/* Sleek Falcon Emblem */}
                 <div className="relative mb-6 flex items-center justify-center group">
                     <div className="absolute inset-0 rounded-3xl bg-gradient-to-r from-blue-600 to-indigo-600 blur-xl opacity-40 group-hover:opacity-60 transition-opacity" />
-                    <div className="relative w-24 h-24 rounded-3xl bg-gradient-to-b from-[#18264d] to-[#0d152c] border border-blue-500/30 shadow-2xl flex items-center justify-center p-3 backdrop-blur-xl">
-                        <div className="w-full h-full rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-inner">
-                            {/* Dynamic Falcon Wings / Layers Icon */}
-                            <Layers className="w-10 h-10 text-white stroke-[2.2]" />
-                        </div>
+                    <div className="relative w-28 h-28 overflow-hidden rounded-3xl border border-amber-300/30 bg-[#241a1b] shadow-2xl">
+                        <Image src="/falcon-emblem.webp" alt="شعار Falcon ERP" fill sizes="112px" className="object-contain" priority />
                     </div>
                 </div>
 

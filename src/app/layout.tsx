@@ -4,6 +4,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/sonner';
 import { DirectionProvider } from '@radix-ui/react-direction';
 import { PwaRegister } from '@/components/layout/PwaRegister';
+import Script from 'next/script';
 
 const cairo = Cairo({
   subsets: ['arabic', 'latin'],
@@ -25,14 +26,14 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#090d16' },
+    { media: '(prefers-color-scheme: light)', color: '#9A2634' },
+    { media: '(prefers-color-scheme: dark)', color: '#120C0D' },
   ],
 };
 
 export const metadata: Metadata = {
-  title: 'ERP Systems | نظام الإدارة والمحاسبة المتكامل',
-  description: 'منظومة إدارة الموارد الشاملة - تعمل بدون إنترنت وسحابياً',
+  title: 'Falcon ERP | Logixa Digital Systems',
+  description: 'Falcon ERP من Logixa Digital Systems — منظومة إدارة ومحاسبة متعددة الأنشطة تعمل أونلاين وأوفلاين.',
 };
 
 export default function RootLayout({
@@ -49,7 +50,11 @@ export default function RootLayout({
     >
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <Script
+          id="falcon-theme-boot"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: themeBootScript }}
+        />
       </head>
       <body className="min-h-[100dvh] h-[100dvh] w-full overflow-hidden font-sans antialiased text-foreground bg-app">
         <PwaRegister />
