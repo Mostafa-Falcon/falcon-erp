@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 2026-12-13 — Jarvis المحلي: رفع وضبط القاعدة الجديدة
+- رفع `0cf8754` و`1aa3117` على master.
+- إزالة مجلدات ChatGPT المكررة بأسماء مشوّهة.
+- تحويل `.env` إلى المشروع الجديد مع الاحتفاظ بنسخة قديمة في Temp.
+- فحص القاعدة الجديدة: صفر فروق محاسبية/مخزونية، RLS يعمل مع `x-falcon-org-token`.
+- `platform_admins` فاضي — يحتاج بريد مسؤول المنصة.
+
 ## 2026-12-13 — Jarvis المحلي: استكمال المرحلة الرابعة
 - إصلاح أخطاء TypeScript في `AccountSuspensionGuard` و`employee_advance_repository` و`types/employees` و`salary_repository`.
 - `tsc` نظيف، `lint` صفر أخطاء، 33/33 اختبار مزامنة، `build` نجح (115 صفحة).
