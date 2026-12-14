@@ -19,6 +19,12 @@ export class ProductUnitsService {
     productId: string,
     units: Omit<ProductUnit, 'id' | 'product_id' | 'created_at' | 'updated_at' | 'sync_status'>[]
   ): Promise<void> {
+    for (const unit of units) {
+      if (!Number.isFinite(unit.conversion_factor) || unit.conversion_factor < 1) {
+        throw new Error('معامل تفكيك الوحدة يجب أن يكون رقمًا صالحًا وأكبر من أو يساوي 1.');
+      }
+    }
+
     const now = new Date().toISOString();
     const product = await db.products.get(productId);
     const orgId = product?.org_id;

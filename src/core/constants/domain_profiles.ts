@@ -22,7 +22,7 @@ export interface DomainProfile {
 export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  pharmacy: {
  id:'pharmacy',
- nameAr:'صيدلية ومستلزمات طبية',
+ nameAr:'الصيدليات والمستلزمات الطبية',
  nameEn:'Pharmacy & Medical',
  icon:'💊',
  badgeStyle:'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-400',
@@ -36,7 +36,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  },
  supermarket: {
  id:'supermarket',
- nameAr:'سوبرماركت ومواد غذائية',
+ nameAr:'السوبر ماركت وتجارة الأغذية',
  nameEn:'Supermarket & Grocery',
  icon:'🛒',
  badgeStyle:'bg-blue-500/10 text-blue-600 border-blue-500/20 dark:bg-blue-500/20 dark:text-blue-400',
@@ -50,7 +50,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  },
  clothing: {
  id:'clothing',
- nameAr:'أزياء وملابس وأحذية',
+ nameAr:'الأزياء والملابس والأحذية',
  nameEn:'Apparel & Fashion',
  icon:'👔',
  badgeStyle:'bg-purple-500/10 text-purple-600 border-purple-500/20 dark:bg-purple-500/20 dark:text-purple-400',
@@ -64,7 +64,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  },
  electronics: {
  id:'electronics',
- nameAr:'أجهزة وإلكترونيات',
+ nameAr:'الإلكترونيات والأجهزة',
  nameEn:'Electronics & Hardware',
  icon:'💻',
  badgeStyle:'bg-cyan-500/10 text-cyan-600 border-cyan-500/20 dark:bg-cyan-500/20 dark:text-cyan-400',
@@ -78,7 +78,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  },
  hardware: {
  id:'hardware',
- nameAr:'حدايد وبويات ومواد بناء',
+ nameAr:'مواد البناء والأدوات والدهانات',
  nameEn:'Hardware & Building',
  icon:'🔨',
  badgeStyle:'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:bg-amber-500/20 dark:text-amber-400',
@@ -92,7 +92,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  },
  services: {
  id:'services',
- nameAr:'مراكز طبية وخدمات',
+ nameAr:'المراكز الطبية والخدمات',
  nameEn:'Centers & Services',
  icon:'🏥',
  badgeStyle:'bg-rose-500/10 text-rose-600 border-rose-500/20 dark:bg-rose-500/20 dark:text-rose-400',
@@ -106,7 +106,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  },
   restaurant: {
     id: 'restaurant',
-    nameAr: 'المطاعم والمأكولات السريعة',
+    nameAr: 'المطاعم وخدمات الأغذية',
     nameEn: 'Restaurants & Food Service',
     icon: '🍽️',
     badgeStyle: 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:bg-amber-500/20 dark:text-amber-400',
@@ -120,7 +120,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   },
   cafe: {
     id: 'cafe',
-    nameAr: 'الكافيهات والمقاهي ومحلات المشروبات',
+    nameAr: 'المقاهي والكافيهات',
     nameEn: 'Cafes & Coffee Shops',
     icon: '☕',
     badgeStyle: 'bg-orange-500/10 text-orange-600 border-orange-500/20 dark:bg-orange-500/20 dark:text-orange-400',
@@ -134,7 +134,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   },
   mobile_shop: {
     id: 'mobile_shop',
-    nameAr: 'محلات وتجارة الموبايل والصيانة',
+    nameAr: 'متاجر الهواتف وخدمات الصيانة',
     nameEn: 'Mobile & Device Repair',
     icon: '📱',
     badgeStyle: 'bg-sky-500/10 text-sky-600 border-sky-500/20 dark:bg-sky-500/20 dark:text-sky-400',
@@ -148,7 +148,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   },
   retail: {
     id: 'retail',
-    nameAr: 'تجارة عامة وتجزئة وجملة',
+    nameAr: 'التجارة العامة (جملة وتجزئة)',
     nameEn: 'General Retail',
     icon: '🏢',
     badgeStyle: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20 dark:bg-indigo-500/20 dark:text-indigo-400',
@@ -162,7 +162,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   },
   shop_fitting: {
     id: 'shop_fitting',
-    nameAr: 'تجهيز المحلات والديكور والتشطيبات',
+    nameAr: 'التجهيزات والديكور والتشطيبات',
     nameEn: 'Shop Fitting & Interior Decor',
     icon: '🏗️',
     badgeStyle: 'bg-amber-600/10 text-amber-700 border-amber-500/20 dark:bg-amber-500/20 dark:text-amber-300',
@@ -176,7 +176,7 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   },
   education: {
     id: 'education',
-    nameAr: 'مراكز تعليمية وأكاديميات ومكتبات',
+    nameAr: 'التعليم والتدريب والمكتبات',
     nameEn: 'Education & Academies',
     icon: '🎓',
     badgeStyle: 'bg-emerald-600/10 text-emerald-700 border-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-300',
@@ -190,13 +190,31 @@ export const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   },
 };
 
+const DOMAIN_ALIASES: Record<string, string> = {
+  restaurant: 'restaurant', restaurants: 'restaurant',
+  cafe: 'cafe', cafes: 'cafe', coffee: 'cafe',
+  mobile: 'mobile_shop', mobile_shop: 'mobile_shop', mobiles: 'mobile_shop',
+  shop_fitting: 'shop_fitting', decoration: 'shop_fitting', decor: 'shop_fitting',
+  fitout: 'shop_fitting', interior_design: 'shop_fitting',
+  education: 'education', academy: 'education', school: 'education', center: 'education',
+};
+
+const warnedUnknownDomains = new Set<string>();
+
+/**
+ * Resolves a stored activity_type to its domain profile. Unknown values fall back
+ * to the neutral retail profile with a one-off diagnostic warning; they never
+ * silently inherit another tenant's domain-specific labels.
+ */
 export const getDomainProfile = (activityType?: string | null): DomainProfile => {
   if (!activityType) return DOMAIN_PROFILES.retail;
   const key = activityType.trim().toLowerCase();
-  if (key === 'restaurant' || key === 'restaurants') return DOMAIN_PROFILES.restaurant;
-  if (key === 'cafe' || key === 'cafes' || key === 'coffee') return DOMAIN_PROFILES.cafe;
-  if (key === 'mobile' || key === 'mobile_shop' || key === 'mobiles') return DOMAIN_PROFILES.mobile_shop;
-  if (key === 'shop_fitting' || key === 'decoration' || key === 'decor' || key === 'fitout' || key === 'interior_design') return DOMAIN_PROFILES.shop_fitting;
-  if (key === 'education' || key === 'academy' || key === 'school' || key === 'center') return DOMAIN_PROFILES.education;
-  return DOMAIN_PROFILES[key] || DOMAIN_PROFILES.retail;
+  const resolved = DOMAIN_ALIASES[key] || key;
+  const profile = DOMAIN_PROFILES[resolved];
+  if (profile) return profile;
+  if (!warnedUnknownDomains.has(key)) {
+    warnedUnknownDomains.add(key);
+    console.warn('[Falcon] مجال نشاط غير معروف، استخدمنا الملف المحايد:', key);
+  }
+  return DOMAIN_PROFILES.retail;
 };

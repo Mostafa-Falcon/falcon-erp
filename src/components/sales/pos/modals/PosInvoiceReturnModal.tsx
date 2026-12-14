@@ -52,6 +52,7 @@ interface ReturnLine {
   batchId?: string;
   unitId: string;
   conversionFactor: number;
+  conversionVersion?: 1 | 2;
   unitPrice: number;
   unitCost: number;
   originalQty: number;
@@ -138,6 +139,7 @@ export function PosInvoiceReturnModal({
               batchId: it.batch_id || undefined,
               unitId: it.unit_id,
               conversionFactor: it.conversion_factor || 1,
+              conversionVersion: it.conversion_version || 1,
               unitPrice: netUnitPrice,
               unitCost: it.unit_cost,
               originalQty: remainingReturnableQty,
@@ -194,6 +196,7 @@ export function PosInvoiceReturnModal({
           batchId: l.batchId,
           unitId: l.unitId,
           conversionFactor: l.conversionFactor,
+          conversionVersion: l.conversionVersion ?? 1,
           quantity: l.returnQty,
           unitPrice: l.unitPrice,
           unitCost: l.unitCost,

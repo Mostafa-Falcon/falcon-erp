@@ -1,33 +1,71 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, Building2, Check, ChevronLeft, ShieldCheck, Store,
   Zap, WifiOff, BarChart3, ReceiptText, Boxes, Wallet, Users, MessageCircle,
-  Server, LockKeyhole, Timer, CreditCard, Sparkles, Play, Layers3
+  Server, LockKeyhole, Timer, CreditCard, Sparkles, Play, Layers3, Share2, ThumbsUp
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+type PublicSiteSettings = { displayed_user_count: number; facebook_page_url: string | null; public_likes_enabled: boolean };
 
 const WHATSAPP = 'https://wa.me/201034145441?text=' + encodeURIComponent('مرحبًا، أود تفعيل حساب Falcon ERP ومعرفة خطوات الاشتراك');
 
 const features = [
   { icon: WifiOff, title: 'يعمل بدون إنترنت', desc: 'مبيعاتك ومشترياتك لا تتوقف. كل عملية تُحفظ محليًا وتُزامن تلقائيًا عند عودة الاتصال.' },
-  { icon: Zap, title: 'تحديث لحظي', desc: 'Realtime متزامن على كل الأجهزة — المخزون والخزينة تتحدث فورًا في كل الفروع.' },
+  { icon: Zap, title: 'مزامنة ومتابعة البيانات', desc: 'تابع حالة المزامنة وتحديثات البيانات بين الأجهزة عند توفر الاتصال.' },
   { icon: ReceiptText, title: 'محاسبة متكاملة', desc: 'قيود يومية آلية، أرصدة حسابات، دفاتر موردين وعملاء، وتقارير مالية جاهزة.' },
   { icon: Boxes, title: 'مخزون تحت السيطرة', desc: 'أصناف، وحدات، تشغيلات، تواريخ انتهاء، تنبيهات نقص، وجرد دقيق لكل فرع.' },
-  { icon: Store, title: 'كل فرع مستقل', desc: 'لكل فرع أصنافه ومبيعاته ومشترياته ومصروفاته — لا تتداخل البيانات بين الفروع أبدًا.' },
+  { icon: Store, title: 'إدارة متعددة الفروع', desc: 'نظّم عمليات كل فرع ومخزونه ومبيعاته، وتابع أداء المنشأة من رؤية إدارية موحدة.' },
   { icon: Building2, title: 'منشأة وفروع متعددة', desc: 'حساب المالك مرتبط بمنشأته، ويمكنه إدارة فروعها ومستخدميها من مكان واحد.' },
-  { icon: ShieldCheck, title: 'حماية وصلاحيات', desc: 'فصل حسابات المنشآت وتحديد صلاحيات المستخدمين، مع ضرورة استكمال اختبار عزل الفروع على مستوى قاعدة البيانات.' },
+  { icon: ShieldCheck, title: 'صلاحيات فريق العمل', desc: 'نظّم حسابات الموظفين وأدوارهم وحدد نطاق الوصول بحسب مسؤوليات كل مستخدم.' },
   { icon: BarChart3, title: 'قرارات مبنية على أرقام', desc: 'لوحات تحكم وتقارير مبيعات وأرباح ومخزون وتدفقات نقدية في مكان واحد.' }
 ];
 
 export default function LandingPage() {
+  const [publicSettings, setPublicSettings] = useState<PublicSiteSettings>({
+    displayed_user_count: 0,
+    facebook_page_url: null,
+    public_likes_enabled: true,
+  });
+  const [shareFeedback, setShareFeedback] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/public-site', { cache: 'no-store' })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((data) => { if (active && data) setPublicSettings(data as PublicSiteSettings); })
+      .catch(() => { /* Public site remains usable when settings are unavailable. */ });
+    return () => { active = false; };
+  }, []);
+
+  const shareSite = async () => {
+    const shareData = {
+      title: 'Falcon ERP',
+      text: 'منظومة إدارة أعمال ومحاسبة من Logixa Digital Systems',
+      url: window.location.origin,
+    };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareData.url);
+        setShareFeedback('تم نسخ رابط Falcon ERP للمشاركة');
+        window.setTimeout(() => setShareFeedback(''), 2600);
+      } else {
+        window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareData.url)}`, '_blank', 'noopener,noreferrer');
+      }
+    } catch {
+      // A visitor may cancel the native share sheet.
+    }
+  };
+
   return (
-    <main className="min-h-screen bg-[#120C0D] text-[#F7F0E7] overflow-x-hidden" dir="rtl">
+    <main className="falcon-public min-h-screen text-[#F7F0E7] overflow-x-hidden" dir="rtl">
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-[#C49A52]/20 bg-[#120C0D]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-[#C49A52]/20 bg-[#120C0D]/78 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="relative h-12 w-12 overflow-hidden rounded-xl border border-[#C49A52]/45 bg-[#1A1112] shadow-lg shadow-[#5B1D25]/30">
@@ -40,6 +78,7 @@ export default function LandingPage() {
           </div>
           <nav className="hidden items-center gap-7 text-sm text-[#D8C9B8] md:flex">
             <a href="#features" className="hover:text-[#F5DCA9]">المزايا</a>
+            <a href="#industries" className="hover:text-[#F5DCA9]">مجالات العمل</a>
             <a href="#isolation" className="hover:text-[#F5DCA9]">الأمان والعزل</a>
             <a href="#pricing" className="hover:text-[#F5DCA9]">الأسعار</a>
             <a href="#about" className="hover:text-[#F5DCA9]">عن الشركة</a>
@@ -52,18 +91,18 @@ export default function LandingPage() {
       </header>
 
       {/* Hero */}
-      <section className="relative px-5 pb-20 pt-20">
+      <section className="relative px-5 pb-20 pt-16 sm:pt-24">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_72%_18%,rgba(158,41,55,.24),transparent_46%),radial-gradient(circle_at_18%_72%,rgba(196,154,82,.12),transparent_42%)]" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
-          <div className="space-y-7">
+          <div className="space-y-7 falcon-reveal">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#C49A52]/30 bg-[#9E2937]/12 px-4 py-2 text-xs font-bold text-[#E8C98C]">
-              <Sparkles className="h-4 w-4" /> الإصدار 2.5 — منظومة إدارة المؤسسات
+              <Sparkles className="h-4 w-4" /> منظومة واحدة لإدارة التفاصيل التي تصنع نجاح منشأتك
             </div>
             <h1 className="text-4xl font-black leading-[1.25] tracking-tight sm:text-5xl lg:text-6xl">
-              إدارة مؤسستك كلها<span className="block bg-gradient-to-l from-[#D7A95B] to-[#B33B42] bg-clip-text text-transparent">من شاشة واحدة، وفي أي مكان</span>
+              إدارة أوضح. قرارات أدق.<span className="block bg-gradient-to-l from-[#F1D59A] via-[#C49A52] to-[#B33B42] bg-clip-text text-transparent">ونمو تقدر تتابعه بالأرقام</span>
             </h1>
             <p className="max-w-xl text-lg leading-relaxed text-[#D8C9B8]">
-              مبيعات، مشتريات، مخزون، محاسبة وفروع — في منظومة واحدة تعمل بالإنترنت وبدونه. صُممت للشركات التي تكبر: حساب مالك لكل منشأة، وفروع متعددة بإدارة مركزية وبيانات تشغيل منفصلة.
+              من أول فاتورة وحتى متابعة الأرباح والمخزون، اجمع إدارة المبيعات والمشتريات والحسابات والموظفين في مكان واحد. Falcon ERP تساعدك تشوف صورة أوضح عن نشاطك، وتتابع فروعك، وتبني قراراتك على بيانات منظمة.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/register">
@@ -82,13 +121,19 @@ export default function LandingPage() {
               <span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#68D2A7]" /> تجربة كاملة 48 ساعة</span>
               <span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#68D2A7]" /> بياناتك مملوكة لك بالكامل</span>
             </div>
+            {publicSettings.displayed_user_count > 0 && (
+              <div className="falcon-glass inline-flex items-center gap-3 rounded-2xl px-4 py-3">
+                <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#C49A52]/15 text-[#E8C98C]"><Users className="h-5 w-5"/></div>
+                <div><div className="text-xl font-black tabular-nums">{new Intl.NumberFormat('ar-EG').format(publicSettings.displayed_user_count)}+</div><div className="text-xs text-[#C8B7A7]">مستخدمًا ضمن مجتمع Falcon</div></div>
+              </div>
+            )}
           </div>
           <div className="relative">
             <div className="rounded-3xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-3 shadow-2xl backdrop-blur">
               <div className="rounded-2xl bg-[#1B1314] p-5">
                 <div className="mb-5 flex items-center justify-between">
-                  <div className="text-sm font-black">نظرة عامة — الفرع الرئيسي</div>
-                  <span className="rounded-full bg-[#1D8B69]/15 px-3 py-1 text-[10px] font-bold text-[#68D2A7]">متصل • Realtime</span>
+                  <div className="text-sm font-black">لوحة متابعة — مثال توضيحي</div>
+                  <span className="rounded-full bg-[#1D8B69]/15 px-3 py-1 text-[10px] font-bold text-[#68D2A7]">نموذج توضيحي</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {[
@@ -127,7 +172,7 @@ export default function LandingPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {features.map((f) => (
-              <div key={f.title} className="group rounded-2xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-5 transition hover:border-[#C49A52]/45 hover:bg-[#352324]/75">
+              <div key={f.title} className="falcon-glass falcon-reveal group rounded-2xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-5 transition hover:-translate-y-1 hover:border-[#C49A52]/55 hover:shadow-[0_20px_45px_rgba(0,0,0,.28)]">
                 <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#9E2937]/15 text-[#D9B36C]">
                   <f.icon className="h-5 w-5" />
                 </div>
@@ -135,6 +180,40 @@ export default function LandingPage() {
                 <p className="mt-2 text-sm leading-relaxed text-[#B8A797]">{f.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Industries */}
+      <section id="industries" className="px-5 py-16">
+        <div className="falcon-glass mx-auto max-w-7xl rounded-3xl p-7 sm:p-10">
+          <div className="max-w-2xl">
+            <span className="text-xs font-black tracking-wide text-[#D9B36C]">مرونة تناسب طبيعة نشاطك</span>
+            <h2 className="mt-3 text-3xl font-black">منظومة واحدة… وتجربة تناسب مجالك</h2>
+            <p className="mt-3 leading-7 text-[#C8B7A7]">اختر مجال منشأتك عند إنشاء الحساب، لتظهر لك المصطلحات والأدوات الأقرب لطريقة عملك. ويمكنك إدارة بيانات نشاطك من مساحة عمل واحدة.</p>
+          </div>
+          <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {[
+              'التجارة العامة والجملة والتجزئة',
+              'السوبر ماركت والأغذية',
+              'الصيدليات والمستلزمات الطبية',
+              'الملابس والأزياء',
+              'الإلكترونيات والهواتف',
+              'مواد البناء والأدوات',
+              'المطاعم وخدمات الأغذية',
+              'المقاهي والكافيهات',
+              'التعليم والتدريب',
+              'الديكور والتشطيبات',
+              'الخدمات المهنية',
+              'أنشطة تجارية أخرى',
+            ].map((industry, index) => (
+              <div key={industry} className={`falcon-glass falcon-reveal rounded-xl px-3 py-3 text-sm font-bold text-[#E8D7BD]`}>
+                <span className="ml-2 text-[#D9B36C]">✦</span>{industry}
+              </div>
+            ))}
+          </div>
+          <div className="mt-7">
+            <Link href="/register"><Button className="bg-[#9A2634] text-white hover:bg-[#B23845]">اختر مجال منشأتك <ArrowLeft className="mr-2 h-4 w-4"/></Button></Link>
           </div>
         </div>
       </section>
@@ -149,7 +228,7 @@ export default function LandingPage() {
               </div>
               <h2 className="mt-5 text-3xl font-black leading-snug">منشأتك في مكان واحد. وفروعك تحت سيطرتك.</h2>
               <p className="mt-4 text-[#D8C9B8]">
-                كل حساب مالك مرتبط بمنشأة واحدة، ويمكن للمالك إنشاء فروعها وإدارتها. الموظفون يُربطون بفرع داخل المنشأة وتُحدد صلاحياتهم حسب دورهم. ويجب اعتماد اختبارات RLS مستقلة قبل اعتبار عزل بيانات الفروع ضمانًا أمنيًا نهائيًا.
+                كل حساب مالك مرتبط بمنشأة واحدة، ويمكن للمالك إنشاء فروعها وإدارتها. الموظفون يُربطون بفرع داخل المنشأة، وتُدار صلاحياتهم بحسب دورهم ونطاق فرعهم.
               </p>
               <ul className="mt-6 space-y-3 text-sm">
                 {['حساب المالك ← منشأة واحدة', 'المنشأة ← عدة فروع', 'الموظف مرتبط بفرع محدد', 'صلاحيات حسب الدور الوظيفي'].map((x) => (
@@ -238,7 +317,7 @@ export default function LandingPage() {
 
       {/* About */}
       <section id="about" className="px-5 py-20">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 rounded-3xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-8 lg:grid-cols-2 lg:p-12">
+        <div className="falcon-glass falcon-reveal mx-auto grid max-w-7xl items-center gap-10 rounded-3xl border border-[#C49A52]/20 bg-[#2A1C1D]/65 p-8 lg:grid-cols-2 lg:p-12">
           <div>
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#D9B36C]"><Server className="h-4 w-4" /> من تطوير</div>
             <h2 className="mt-4 text-3xl font-black">Logixa Digital Systems</h2>
@@ -287,6 +366,17 @@ export default function LandingPage() {
             <a href={WHATSAPP} target="_blank" rel="noreferrer" className="hover:text-[#F5DCA9]">واتساب: 01034145441</a>
           </div>
           <div>© {new Date().getFullYear()} Logixa Digital Systems</div>
+          <div className="flex items-center gap-2">
+            {publicSettings.facebook_page_url && publicSettings.public_likes_enabled && (
+              <a href={publicSettings.facebook_page_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full border border-[#C49A52]/25 px-3 py-2 text-xs text-[#E8C98C] transition hover:bg-[#C49A52]/10">
+                <ThumbsUp className="h-4 w-4"/> تابع صفحتنا
+              </a>
+            )}
+            <button type="button" onClick={() => void shareSite()} className="inline-flex items-center gap-2 rounded-full border border-[#C49A52]/25 px-3 py-2 text-xs text-[#E8C98C] transition hover:bg-[#C49A52]/10">
+              <Share2 className="h-4 w-4"/> شارك Falcon
+            </button>
+            {shareFeedback && <span role="status" className="text-xs text-[#68D2A7]">{shareFeedback}</span>}
+          </div>
         </div>
       </footer>
     </main>

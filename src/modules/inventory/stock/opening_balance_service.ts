@@ -43,7 +43,7 @@ export class OpeningBalanceService {
 			return { success: false, error: 'الصنف غير موجود.' };
 		}
 
-		const baseQuantity = params.quantity * params.conversionFactor;
+		const baseQuantity = roundQty(params.quantity * params.conversionFactor);
 		const now = new Date().toISOString();
 		const stockId = `${params.warehouseId}_${params.productId}`;
 
@@ -57,7 +57,7 @@ export class OpeningBalanceService {
 				[db.stock_levels, db.inventory_transactions, db.product_batches, db.sync_queue],
 				async () => {
 					const currentStock = await db.stock_levels.get(stockId);
-					const newBalance = (currentStock?.quantity || 0) + baseQuantity;
+					const newBalance = roundQty((currentStock?.quantity || 0) + baseQuantity);
 
 					const updatedLevel: StockLevel = {
 						id: stockId,
@@ -66,7 +66,7 @@ export class OpeningBalanceService {
 						product_id: params.productId,
 						quantity: newBalance,
 						reserved_quantity: currentStock?.reserved_quantity || 0,
-						available_quantity: newBalance - (currentStock?.reserved_quantity || 0),
+						available_quantity: roundQty(newBalance - (currentStock?.reserved_quantity || 0)),
 						updated_at: now,
 						sync_status: 'pending'
 					};

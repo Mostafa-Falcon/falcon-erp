@@ -76,7 +76,9 @@ export interface SalesInvoiceItem {
  product_id: EntityId;
  batch_id?: EntityId | null;
  unit_id: EntityId;
- conversion_factor: number;
+ conversion_factor: number; // Version 2: base units per one entered unit.
+ /** 1 = legacy factor semantics; 2 = base-units-per-entered-unit semantics. */
+ conversion_version?: 1 | 2;
  quantity: number;
  base_quantity: number;
  unit_price: number;

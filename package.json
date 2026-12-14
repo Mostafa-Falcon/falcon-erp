@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:inventory-units": "node --test tests/inventory-unit-conversion.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

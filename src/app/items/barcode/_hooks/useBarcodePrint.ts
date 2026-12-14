@@ -1,4 +1,6 @@
-﻿'use client';
+'use client';
+
+import { decomposeBaseStockQuantity } from '@/modules/inventory/unit_conversion';
 
 import { safeLower } from '@/lib/format';
 import { useState, useEffect, useMemo, useRef } from'react';
@@ -144,27 +146,19 @@ export function useBarcodePrint() {
  const totalQty = pStocks.reduce((sum, s) => sum + (s.quantity || 0), 0);
  const baseUnitName = unitsById[prod.base_unit_id]?.name ||'وحدة';
 
- const pSubUnits = productUnits.filter((u) => u.product_id === prod.id);
- const subUnit = pSubUnits.find(
- (u) => u.conversion_factor && u.conversion_factor > 1
- );
+ const pSubUnits = productUnits
+ .filter((u) => u.product_id === prod.id)
+ .sort((a, b) => (a.level_order || 0) - (b.level_order || 0));
 
- let formattedStock ='';
+ let formattedStock = `${Number.isInteger(totalQty) ? totalQty : totalQty.toFixed(4)} ${baseUnitName}`;
  if (totalQty <= 0) {
- formattedStock =`0 ${baseUnitName}`;
- } else if (subUnit && subUnit.conversion_factor > 1) {
- const subUnitName = unitsById[subUnit.unit_id]?.name ||'وحدة فرعية';
- const mainQty = Math.floor(totalQty);
- const remainder = Math.round((totalQty - mainQty) * subUnit.conversion_factor);
- if (mainQty > 0 && remainder > 0) {
- formattedStock =`${mainQty} ${baseUnitName} ${remainder} ${subUnitName}`;
- } else if (mainQty > 0) {
- formattedStock =`${mainQty} ${baseUnitName}`;
- } else {
- formattedStock =`${remainder} ${subUnitName}`;
- }
- } else {
- formattedStock =`${Number.isInteger(totalQty) ? totalQty : totalQty.toFixed(1)} ${baseUnitName}`;
+ formattedStock = `0 ${baseUnitName}`;
+ } else if (pSubUnits.length > 0) {
+ const breakdown = decomposeBaseStockQuantity(totalQty, prod.base_unit_id, pSubUnits);
+ formattedStock = breakdown
+ .filter((part) => part.quantity > 0)
+ .map((part) => `${part.quantity} ${part.unitId === prod.base_unit_id ? baseUnitName : (unitsById[part.unitId]?.name || pSubUnits.find((u) => u.unit_id === part.unitId)?.unit_name || 'وحدة')}`)
+ .join(' + ') || `0 ${baseUnitName}`;
  }
 
  stockMap[prod.id] = {

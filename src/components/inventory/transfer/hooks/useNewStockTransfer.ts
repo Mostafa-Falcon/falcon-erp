@@ -1,4 +1,5 @@
-﻿import { safeLower } from '@/lib/format';
+import { getUnitToBaseFactor } from '@/modules/inventory/unit_conversion';
+import { safeLower } from '@/lib/format';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -121,14 +122,23 @@ export function useNewStockTransfer() {
       conversionFactor: 1,
     });
 
-    // Sub/higher level units
-    for (const pu of prodUnits) {
+    // Secondary packaging levels are stored as per-level pack sizes.
+    // Convert each one to base units per selected unit for stock movements.
+    const orderedProductUnits = [...prodUnits].sort(
+      (a, b) => (a.level_order || 0) - (b.level_order || 0)
+    );
+    for (const pu of orderedProductUnits) {
+      const factor = getUnitToBaseFactor(prod.base_unit_id, pu.unit_id, orderedProductUnits);
+      if (factor === null) {
+        console.warn('[StockTransfer] Skipping invalid product unit conversion', { productId: prod.id, unitId: pu.unit_id });
+        continue;
+      }
       const uObj = unitMap.get(pu.unit_id);
       options.push({
         id: pu.id,
         unitId: pu.unit_id,
         unitName: uObj?.name || `مستوى (${pu.conversion_factor})`,
-        conversionFactor: pu.conversion_factor || 1,
+        conversionFactor: factor,
       });
     }
 
@@ -162,7 +172,7 @@ export function useNewStockTransfer() {
   const handleAddItem = useCallback(() => {
     if (!selectedProduct || !selectedUnitOption) return;
 
-    const baseQty = quantity * selectedUnitOption.conversionFactor;
+    const baseQty = Number((quantity * selectedUnitOption.conversionFactor).toFixed(8));
     if (baseQty > availableSenderStock && availableSenderStock > 0) {
       if (!confirm(`الكمية المطلوبة (${baseQty}) أكبر من الرصيد المتوفر في الفرع الحالي (${availableSenderStock}). هل تريد المتابعة على أي حال؟`)) {
         return;
@@ -176,7 +186,7 @@ export function useNewStockTransfer() {
     if (existingIdx >= 0) {
       const updated = [...items];
       updated[existingIdx].quantity += quantity;
-      updated[existingIdx].baseQuantity = updated[existingIdx].quantity * updated[existingIdx].unitFactor;
+      updated[existingIdx].baseQuantity = Number((updated[existingIdx].quantity * updated[existingIdx].unitFactor).toFixed(8));
       setItems(updated);
     } else {
       const newItem: TransferDraftItem = {
@@ -190,7 +200,7 @@ export function useNewStockTransfer() {
         baseQuantity: baseQty,
         costPrice: selectedProduct.purchase_price || 0,
         availableStock: availableSenderStock,
-        unitCost: (selectedProduct.purchase_price || 0) * selectedUnitOption.conversionFactor,
+        unitCost: Number(((selectedProduct.purchase_price || 0) * selectedUnitOption.conversionFactor).toFixed(4)),
       };
       setItems([...items, newItem]);
     }
@@ -215,7 +225,7 @@ export function useNewStockTransfer() {
     setItems((prev) => {
       const updated = [...prev];
       updated[idx].quantity = newQty;
-      updated[idx].baseQuantity = newQty * updated[idx].unitFactor;
+      updated[idx].baseQuantity = Number((newQty * updated[idx].unitFactor).toFixed(8));
       return updated;
     });
   }, []);

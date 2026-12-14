@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { v4 as uuidv4 } from 'uuid';
@@ -19,7 +20,7 @@ import type { Organization, Branch, User, Warehouse, Treasury } from '@/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AuthRepository } from '@/modules/auth/auth_repository';
 import { toast } from 'sonner';
-import { Sun, Moon, Layers, UserPlus, User as UserIcon, Mail, Lock, ShieldCheck, Eye, EyeOff, Store, MessageCircle } from 'lucide-react';
+import { Sun, Moon, UserPlus, User as UserIcon, Mail, Lock, ShieldCheck, Eye, EyeOff, Store, MessageCircle } from 'lucide-react';
 
 export default function RegisterPage() {
     const router = useRouter();
@@ -29,7 +30,7 @@ export default function RegisterPage() {
     const [orgName, setOrgName] = useState('');
     const [phone, setPhone] = useState('');
     const [email, setEmail] = useState('');
-    const [activityType, setActivityType] = useState('mobile_shop');
+    const [activityType, setActivityType] = useState('');
     const [enableInstallments, setEnableInstallments] = useState(true);
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -105,6 +106,10 @@ export default function RegisterPage() {
 
     const handleRegister = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!activityType) {
+            toast.error('اختر مجال النشاط حتى نجهز المنظومة بما يناسب طبيعة عملك.');
+            return;
+        }
 
         if (password !== confirmPassword) {
             toast.error('كلمة المرور وتأكيدها غير متطابقين.');
@@ -374,7 +379,7 @@ export default function RegisterPage() {
         return (
             <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 px-5 py-12" dir="rtl">
                 <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/5 p-8 text-center text-white">
-                    <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/20 text-indigo-300"><ShieldCheck className="h-7 w-7" /></div>
+                    <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#9A2634]/15 text-[#E0BD79]"><ShieldCheck className="h-7 w-7" /></div>
                     <h1 className="mt-5 text-2xl font-black">تم إنشاء حسابك بنجاح</h1>
                     <p className="mt-3 text-slate-300">استمتع بفترة تجربة مجانية كاملة لمدة <strong className="text-white">48 ساعة</strong> على كل مزايا المنظومة.</p>
                     <div className="mt-5 rounded-2xl border border-amber-400/20 bg-amber-500/10 p-4 text-sm text-amber-200">
@@ -399,32 +404,35 @@ export default function RegisterPage() {
         );
     }
 
-    if (isCheckingAuth || currentUser) {
+    if (isCheckingAuth || currentUser || isLoading) {
         return (
-            <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-[#070b18]">
-                <div className="flex flex-col items-center gap-3">
-                    <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">جاري التحقق من الجلسة...</span>
+            <div className="falcon-auth min-h-screen w-full flex items-center justify-center text-[#F7F0E7]">
+                <div className="falcon-reveal flex flex-col items-center gap-4 rounded-3xl border border-[#C49A52]/25 bg-white/[.04] px-10 py-9 shadow-[0_24px_70px_rgba(0,0,0,.35)] backdrop-blur-xl">
+                    <div className="relative h-16 w-16 overflow-hidden rounded-2xl border border-[#C49A52]/40 bg-[#241a1b] p-1 shadow-[0_18px_55px_rgba(154,38,52,.28)]">
+                        <Image src="/falcon-emblem.webp" alt="Falcon ERP" fill sizes="64px" className="object-contain"/>
+                    </div>
+                    <div className="h-1 w-36 overflow-hidden rounded-full bg-[#C49A52]/15"><div className="h-full w-1/2 animate-[falcon-progress_1.4s_ease-in-out_infinite] rounded-full bg-gradient-to-l from-[#C49A52] to-[#9A2634]"/></div>
+                    <span className="text-sm font-bold text-[#E6D7C8]">{isLoading ? 'جارٍ إنشاء حسابك وتجهيز مساحة العمل...' : 'جارٍ التحقق من الجلسة...'}</span>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen w-full flex flex-col lg:flex-row bg-slate-50 dark:bg-[#070b18] select-none overflow-x-hidden transition-colors duration-300">
+        <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F7F2EA] dark:bg-[#120C0D] select-none overflow-x-hidden transition-colors duration-300">
             {/* 1. Mobile & Tablet Top Branding Banner (< lg) */}
-            <div className="lg:hidden w-full bg-gradient-to-br from-[#0a1026] via-[#0f1738] to-[#070b1a] text-white px-6 py-6 flex flex-col items-center text-center shadow-lg relative overflow-hidden shrink-0">
-                <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-blue-600/20 blur-[60px] pointer-events-none" />
+            <div className="lg:hidden w-full bg-gradient-to-br from-[#2A1719] via-[#170F10] to-[#100B0C] text-white px-6 py-6 flex flex-col items-center text-center shadow-lg relative overflow-hidden shrink-0">
+                <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-[#9A2634]/20 blur-[60px] pointer-events-none" />
 
                 {/* Compact Emblem */}
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg p-2.5 mb-2 z-10">
-                    <Layers className="w-7 h-7 text-white stroke-[2.2]" />
+                <div className="relative w-14 h-14 overflow-hidden rounded-2xl border border-[#C49A52]/40 bg-[#241a1b] shadow-lg mb-2 z-10">
+                    <Image src="/falcon-emblem.webp" alt="Falcon ERP" fill sizes="56px" className="object-contain p-1" />
                 </div>
 
                 <h1 className="text-xl font-black text-white tracking-tight z-10">
                     Falcon ERP
                 </h1>
-                <p className="text-2xs font-semibold text-blue-200/90 z-10 mt-0.5">
+                <p className="text-2xs font-semibold text-[#E8C98C]/90 z-10 mt-0.5">
                     منظومة الإدارة المالية والمخزنية المتكاملة
                 </p>
             </div>
@@ -451,11 +459,11 @@ export default function RegisterPage() {
                         </Button>
                     </div>
 
-                    <Card className="w-full border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0f172a] shadow-2xl shadow-slate-200/50 dark:shadow-black/60 rounded-3xl overflow-hidden">
+                    <Card className="w-full border-[#E6D9CA] dark:border-[#3B2928] bg-[#FFFCF7] dark:bg-[#1A1213] shadow-2xl shadow-slate-200/50 dark:shadow-black/60 rounded-3xl overflow-hidden">
                         {/* shadcn Tabs Switcher */}
                         <div className="p-4 sm:p-5 pb-0">
                             <Tabs defaultValue="register" className="w-full">
-                                <TabsList className="grid w-full grid-cols-2 bg-slate-100 dark:bg-slate-900/90 p-1 rounded-2xl h-10 border border-slate-200/60 dark:border-slate-800/80">
+                                <TabsList className="grid w-full grid-cols-2 bg-[#F1E9DF] dark:bg-[#24191A] p-1 rounded-2xl h-10 border border-[#E6D9CA] dark:border-[#3B2928]">
                                     <TabsTrigger
                                         value="login"
                                         onClick={() => router.push('/login')}
@@ -465,7 +473,7 @@ export default function RegisterPage() {
                                     </TabsTrigger>
                                     <TabsTrigger
                                         value="register"
-                                        className="rounded-xl text-xs font-black cursor-default data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
+                                        className="rounded-xl text-xs font-black cursor-default data-[state=active]:bg-[#9A2634] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
                                     >
                                         إنشاء حساب منشأة
                                     </TabsTrigger>
@@ -474,11 +482,11 @@ export default function RegisterPage() {
                         </div>
 
                         <CardHeader className="text-center pb-2 pt-3 sm:pt-4 px-4 sm:px-6">
-                            <CardTitle className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                            <CardTitle className="text-xl sm:text-2xl font-black text-[#24191A] dark:text-[#F7F0E7] tracking-tight">
                                 إنشاء حساب منشأة
                             </CardTitle>
                             <CardDescription className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                                سجل منشأتك الآن للبدء في إدارة نشاطك التجاري والمخزون.
+                                أنشئ مساحة عمل لنشاطك، واختر المجال حتى نهيئ لك المصطلحات والواجهات المناسبة.
                             </CardDescription>
                         </CardHeader>
 
@@ -497,7 +505,7 @@ export default function RegisterPage() {
                                         onChange={(e) => setFullName(e.target.value)}
                                         placeholder="أدخل اسمك بالكامل"
                                         required
-                                        className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
+                                        className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
                                         icon={<UserIcon className="w-4 h-4 text-slate-400" />}
                                     />
                                 </div>
@@ -514,7 +522,7 @@ export default function RegisterPage() {
                                         onChange={(e) => setOrgName(e.target.value)}
                                         placeholder="مثال: مؤسسة Falcon للتجارة"
                                         required
-                                        className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
+                                        className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
                                         icon={<Store className="w-4 h-4 text-slate-400" />}
                                     />
                                 </div>
@@ -531,7 +539,7 @@ export default function RegisterPage() {
                                         onChange={(e) => setPhone(e.target.value)}
                                         placeholder="01xxxxxxxxx"
                                         required
-                                        className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
+                                        className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
                                     />
                                 </div>
 
@@ -547,7 +555,7 @@ export default function RegisterPage() {
                                         onChange={(e) => setEmail(e.target.value)}
                                         placeholder="example@domain.com"
                                         required
-                                        className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
+                                        className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm"
                                         icon={<Mail className="w-4 h-4 text-slate-400" />}
                                     />
                                 </div>
@@ -558,30 +566,31 @@ export default function RegisterPage() {
                                         نوع النشاط التجاري
                                     </Label>
                                     <Select value={activityType} onValueChange={setActivityType}>
-                                        <SelectTrigger className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm font-semibold flex items-center justify-between px-3">
+                                        <SelectTrigger className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm font-semibold flex items-center justify-between px-3">
                                             <div className="flex items-center gap-2 overflow-hidden">
                                                 <Store className="w-4 h-4 text-slate-400 shrink-0" />
-                                                <SelectValue placeholder="اختر نوع النشاط" />
+                                                <SelectValue placeholder="اختر مجال منشأتك" />
                                             </div>
                                         </SelectTrigger>
                                         <SelectContent className="rounded-xl">
-                                            <SelectItem value="mobile_shop">📱 محلات وتجارة الموبايل ورش الصيانة</SelectItem>
-                                            <SelectItem value="restaurant">🍽️ مطاعم ومأكولات سريعة ومطابخ</SelectItem>
-                                            <SelectItem value="cafe">☕ كافيهات ومقاهي ومشروبات</SelectItem>
-                                            <SelectItem value="electronics">🔌 أجهزة منزلية وإلكترونيات وتكنولوجيا</SelectItem>
-                                            <SelectItem value="retail">🛒 تجارة عامة وتجزئة وجملة</SelectItem>
-                                            <SelectItem value="supermarket">🥬 سوبرماركت وبقالة ومواد غذائية</SelectItem>
-                                            <SelectItem value="clothing">👕 ملابس وأحذية وأزياء</SelectItem>
-                                            <SelectItem value="hardware">🛠️ حدايد وبويات وقطع غيار</SelectItem>
-                                            <SelectItem value="shop_fitting">🏗️ تجهيز المحلات والديكور والتشطيبات</SelectItem>
-                                            <SelectItem value="pharmacy">💊 صيدلية ومستلزمات طبية</SelectItem>
-                                            <SelectItem value="services">🛎️ خدمات عامة وأنشطة أخرى</SelectItem>
+                                            <SelectItem value="retail">التجارة العامة — جملة وتجزئة</SelectItem>
+                                            <SelectItem value="supermarket">السوبر ماركت وتجارة الأغذية</SelectItem>
+                                            <SelectItem value="pharmacy">الصيدليات والمستلزمات الطبية</SelectItem>
+                                            <SelectItem value="clothing">الأزياء والملابس والأحذية</SelectItem>
+                                            <SelectItem value="electronics">الإلكترونيات والأجهزة</SelectItem>
+                                            <SelectItem value="mobile_shop">متاجر الهواتف وخدمات الصيانة</SelectItem>
+                                            <SelectItem value="hardware">مواد البناء والأدوات والدهانات</SelectItem>
+                                            <SelectItem value="restaurant">المطاعم وخدمات الأغذية</SelectItem>
+                                            <SelectItem value="cafe">المقاهي والكافيهات</SelectItem>
+                                            <SelectItem value="shop_fitting">التجهيزات والديكور والتشطيبات</SelectItem>
+                                            <SelectItem value="education">التعليم والتدريب والمكتبات</SelectItem>
+                                            <SelectItem value="services">الخدمات المهنية ومراكز الخدمات</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
 
                                 {/* Enable Installments Feature Toggle */}
-                                <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/50 flex items-center justify-between cursor-pointer" onClick={() => setEnableInstallments(!enableInstallments)}>
+                                <div className="p-2.5 rounded-xl bg-[#F7F0E7] dark:bg-[#24191A] border border-[#C49A52]/25 flex items-center justify-between cursor-pointer" onClick={() => setEnableInstallments(!enableInstallments)}>
                                     <div className="space-y-0.5 text-right">
                                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
                                             تفعيل مبيعات التقسيط والضامنين (إمكانية إضافية)
@@ -594,7 +603,7 @@ export default function RegisterPage() {
                                         type="checkbox"
                                         checked={enableInstallments}
                                         onChange={(e) => setEnableInstallments(e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                        className="w-4 h-4 rounded text-[#9A2634] focus:ring-[#9A2634] cursor-pointer"
                                     />
                                 </div>
 
@@ -612,7 +621,7 @@ export default function RegisterPage() {
                                             onChange={(e) => setPassword(e.target.value)}
                                             placeholder="••••••••"
                                             required
-                                            className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm tracking-wider"
+                                            className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm tracking-wider"
                                             icon={<Lock className="w-4 h-4 text-slate-400" />}
                                             trailingIcon={
                                                 <button
@@ -639,7 +648,7 @@ export default function RegisterPage() {
                                             onChange={(e) => setConfirmPassword(e.target.value)}
                                             placeholder="••••••••"
                                             required
-                                            className="h-10 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm tracking-wider"
+                                            className="h-10 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-xs sm:text-sm tracking-wider"
                                             icon={<ShieldCheck className="w-4 h-4 text-slate-400" />}
                                             trailingIcon={
                                                 <button
@@ -659,12 +668,12 @@ export default function RegisterPage() {
                                 <Button
                                     type="submit"
                                     disabled={isLoading}
-                                    className="w-full h-10.5 sm:h-11 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-teal-800 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-500/20 transition-all mt-3.5 active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                                    className="w-full h-10.5 sm:h-11 bg-gradient-to-l from-[#7F202C] via-[#9A2634] to-[#B64A4E] hover:from-[#6E1B25] hover:to-[#9A2634] text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-[#9A2634]/20 transition-all mt-3.5 active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
                                 >
                                     {isLoading ? (
                                         <div className="flex items-center gap-2">
                                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                            <span>جاري إنشاء الحساب والمنشأة...</span>
+                                            <span>جارٍ إعداد منشأتك وتأمين مساحة العمل...</span>
                                         </div>
                                     ) : (
                                         <>

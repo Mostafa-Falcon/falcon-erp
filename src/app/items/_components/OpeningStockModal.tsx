@@ -43,6 +43,7 @@ import { roundQty, roundMoney, toNumber, moneyProduct, formatMoney, qtySum } fro
 import { isExpired, daysToExpiry, formatNumber } from'@/lib/format';
 import { toast } from'sonner';
 import type { Product, Unit, ProductUnit, Warehouse } from'@/types';
+import { getUnitPackSize, getUnitToBaseFactor } from '@/modules/inventory/unit_conversion';
 
 interface OpeningStockModalProps {
  product: Product | null;
@@ -63,7 +64,10 @@ interface ExpiryRow {
 interface UnitOption {
  unitId: string;
  name: string;
+ /** Base units per one selected unit. */
  factor: number;
+ /** Smaller units contained in one base unit; used only for display. */
+ packSize: number;
 }
 
 const ROW_FIELDS = ['expiry','batch','qty'] as const;
@@ -169,16 +173,21 @@ export function OpeningStockModal({
 
  const unitOptions: UnitOption[] = useMemo(() => {
  if (!product) return [];
- const opts: UnitOption[] = [
- { unitId: product.base_unit_id, name: baseUnitName, factor: 1 },
- ...productUnits
- .filter((pu) => pu.unit_id !== product.base_unit_id)
- .map((pu) => ({
- unitId: pu.unit_id,
- name: pu.unit_name || unitsById[pu.unit_id]?.name ||'مستوى',
- factor: pu.conversion_factor && pu.conversion_factor > 0 ? pu.conversion_factor : 1,
- })),
- ];
+ const orderedLevels = [...productUnits].sort((a, b) => (a.level_order || 0) - (b.level_order || 0));
+  const opts: UnitOption[] = [
+    { unitId: product.base_unit_id, name: baseUnitName, factor: 1, packSize: 1 },
+    ...orderedLevels.flatMap((pu) => {
+      const factor = getUnitToBaseFactor(product.base_unit_id, pu.unit_id, orderedLevels);
+      const packSize = getUnitPackSize(product.base_unit_id, pu.unit_id, orderedLevels);
+      if (factor === null || packSize === null) return [];
+      return [{
+        unitId: pu.unit_id,
+        name: pu.unit_name || unitsById[pu.unit_id]?.name || 'مستوى',
+        factor,
+        packSize,
+      }];
+    }),
+  ];
  const seen = new Set<string>();
  return opts.filter((o) => {
  const key = o.unitId;
@@ -434,7 +443,7 @@ export function OpeningStockModal({
  {unitOptions.map((o) => (
  <SelectItem key={o.unitId} value={o.unitId}>
  {o.name}
- {o.factor !== 1 ?`(1 ${baseUnitName} = ${o.factor} ${o.name})`:''}
+ {o.packSize !== 1 ?`(1 ${baseUnitName} = ${o.packSize} ${o.name})`:''}
  </SelectItem>
  ))}
  </SelectContent>

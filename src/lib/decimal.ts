@@ -10,8 +10,8 @@
 /** Money precision: 2 decimals (ج.م). */
 export const MONEY_DECIMALS = 2;
 
-/** Quantity precision: 3 decimals (supports weighed kg items). */
-export const QTY_DECIMALS = 3;
+/** Quantity precision: 8 decimals (preserves fractional base units for multi-level packaging). */
+export const QTY_DECIMALS = 8;
 
 /** Rounds to an exact number of decimals, safe against float artifacts. */
 export function roundTo(value: number, decimals: number): number {

@@ -44,7 +44,9 @@ export interface PurchaseInvoiceItem {
  batch_number?: string;
  expiry_date?: ISODateString | null;
  unit_id: EntityId;
- conversion_factor: number;
+ conversion_factor: number; // Version 2: base units per one entered unit.
+ /** 1 = legacy conversion; 2 = canonical base-units-per-entered-unit. */
+ conversion_version?: 1 | 2;
  quantity: number;
  base_quantity: number;
  unit_cost: number;

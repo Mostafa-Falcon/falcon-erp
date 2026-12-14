@@ -14,7 +14,7 @@ import { AuthRepository } from '@/modules/auth/auth_repository';
 import { useSessionStore } from '@/core/state/useSessionStore';
 import { toast } from 'sonner';
 import { db } from '@/core/db/app_database';
-import { Eye, EyeOff, Lock, User, Sun, Moon, LogIn } from 'lucide-react';
+import { Eye, EyeOff, Lock, User, Sun, Moon, LogIn, ShieldCheck } from 'lucide-react';
 
 export default function LoginPage() {
     const router = useRouter();
@@ -113,32 +113,35 @@ export default function LoginPage() {
         }
     };
 
-    if (isCheckingAuth || currentUser) {
+    if (isCheckingAuth || currentUser || isLoading) {
         return (
-            <div className="min-h-[100dvh] w-full flex items-center justify-center bg-slate-50 dark:bg-[#070b18]">
+            <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[#F7F2EA] dark:bg-[#120C0D]">
                 <div className="flex flex-col items-center gap-3">
-                    <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">جاري التحقق من الجلسة...</span>
+                    <div className="h-14 w-14 rounded-2xl border border-[#C49A52]/40 bg-gradient-to-br from-[#3A2022] to-[#160F10] p-3 shadow-[0_18px_55px_rgba(154,38,52,.28)]">
+                        <ShieldCheck className="h-full w-full text-[#E0BD79]" />
+                    </div>
+                    <div className="h-1 w-36 overflow-hidden rounded-full bg-[#C49A52]/15"><div className="h-full w-1/2 animate-[falcon-progress_1.4s_ease-in-out_infinite] rounded-full bg-gradient-to-l from-[#C49A52] to-[#9A2634]" /></div>
+                    <span className="text-sm font-bold text-[#6B5550] dark:text-[#E6D7C8]">{isLoading ? 'جارٍ التحقق من بيانات الدخول وتأمين الجلسة...' : 'جارٍ التحقق من الجلسة...'}</span>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-[100dvh] w-full flex flex-col lg:flex-row bg-slate-50 dark:bg-[#070b18] select-none overflow-x-hidden transition-colors duration-300">
+        <div className="min-h-[100dvh] w-full flex flex-col lg:flex-row bg-[#F7F2EA] dark:bg-[#120C0D] select-none overflow-x-hidden transition-colors duration-300">
             {/* 1. Mobile & Tablet Top Branding Banner (< lg) */}
-            <div className="lg:hidden w-full bg-gradient-to-br from-[#0a1026] via-[#0f1738] to-[#070b1a] text-white px-6 py-8 flex flex-col items-center text-center shadow-lg relative overflow-hidden">
-                <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-blue-600/20 blur-[60px] pointer-events-none" />
+            <div className="lg:hidden w-full bg-gradient-to-br from-[#2A1719] via-[#170F10] to-[#100B0C] text-white px-6 py-8 flex flex-col items-center text-center shadow-lg relative overflow-hidden">
+                <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-[#9A2634]/20 blur-[60px] pointer-events-none" />
 
                 {/* Emblem */}
-                <div className="relative w-16 h-16 overflow-hidden rounded-2xl border border-amber-300/30 bg-[#241a1b] shadow-lg mb-3 z-10">
-                    <Image src="/falcon-emblem.webp" alt="شعار Falcon ERP" fill sizes="64px" className="object-cover" priority />
+                <div className="relative w-16 h-16 overflow-hidden rounded-2xl border border-[#C49A52]/40 bg-[#241a1b] shadow-lg mb-3 z-10">
+                    <Image src="/falcon-emblem.webp" alt="شعار Falcon ERP" fill sizes="64px" className="object-contain p-0.5" priority />
                 </div>
 
                 <h1 className="text-2xl font-black text-white tracking-tight z-10">
                     Falcon ERP
                 </h1>
-                <p className="text-xs font-semibold text-blue-200/90 z-10 mt-1">
+                <p className="text-xs font-semibold text-[#E8C98C]/90 z-10 mt-1">
                     منظومة الإدارة المالية والمخزنية المتكاملة
                 </p>
             </div>
@@ -165,14 +168,14 @@ export default function LoginPage() {
                         </Button>
                     </div>
 
-                    <Card className="w-full border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0f172a] shadow-2xl shadow-slate-200/50 dark:shadow-black/60 rounded-3xl overflow-hidden">
+                    <Card className="w-full border-[#E6D9CA] dark:border-[#3B2928] bg-[#FFFCF7] dark:bg-[#1A1213] shadow-2xl shadow-slate-200/50 dark:shadow-black/60 rounded-3xl overflow-hidden">
                         {/* shadcn Tabs Switcher */}
                         <div className="p-5 sm:p-6 pb-0">
                             <Tabs defaultValue="login" className="w-full">
-                                <TabsList className="grid w-full grid-cols-2 bg-slate-100 dark:bg-slate-900/90 p-1 rounded-2xl h-11 border border-slate-200/60 dark:border-slate-800/80">
+                                <TabsList className="grid w-full grid-cols-2 bg-[#F1E9DF] dark:bg-[#24191A] p-1 rounded-2xl h-11 border border-[#E6D9CA] dark:border-[#3B2928]">
                                     <TabsTrigger
                                         value="login"
-                                        className="rounded-xl text-xs font-black cursor-default data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
+                                        className="rounded-xl text-xs font-black cursor-default data-[state=active]:bg-[#9A2634] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
                                     >
                                         تسجيل الدخول
                                     </TabsTrigger>
@@ -210,7 +213,7 @@ export default function LoginPage() {
                                         onChange={(e) => setEmail(e.target.value)}
                                         placeholder="example@domain.com"
                                         required
-                                        className="h-11 sm:h-12 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-sm"
+                                        className="h-11 sm:h-12 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-sm"
                                         icon={<User className="w-4 h-4 text-muted-foreground" />}
                                     />
                                 </div>
@@ -232,7 +235,7 @@ export default function LoginPage() {
                                         onChange={(e) => setPassword(e.target.value)}
                                         placeholder="••••••••"
                                         required
-                                        className="h-11 sm:h-12 bg-slate-50 dark:bg-[#090e1a] border-slate-200 dark:border-slate-800 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-sm tracking-wider"
+                                        className="h-11 sm:h-12 bg-[#F7F2EA] dark:bg-[#100B0C] border-[#E6D9CA] dark:border-[#3B2928] rounded-xl focus-visible:ring-2 focus-visible:ring-primary/30 text-sm tracking-wider"
                                         icon={<Lock className="w-4 h-4 text-muted-foreground" />}
                                         trailingIcon={
                                             <button
@@ -251,7 +254,7 @@ export default function LoginPage() {
                                 <Button
                                     type="submit"
                                     disabled={isLoading}
-                                    className="w-full h-12 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white font-black text-base rounded-xl shadow-lg shadow-blue-500/25 transition-all mt-4 active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                                    className="w-full h-12 bg-gradient-to-l from-[#7F202C] via-[#9A2634] to-[#B64A4E] hover:from-[#6E1B25] hover:to-[#9A2634] text-white font-black text-base rounded-xl shadow-lg shadow-[#9A2634]/25 transition-all mt-4 active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
                                 >
                                     {isLoading ? (
                                         <div className="flex items-center gap-2">

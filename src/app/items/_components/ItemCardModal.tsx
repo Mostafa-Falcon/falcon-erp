@@ -102,7 +102,10 @@ export function ItemCardModal({
  <div key={u.id} className="bg-surface p-2 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40 flex items-center justify-between font-bold">
  <span>{unitsById[u.unit_id]?.name ||'وحدة فرعية'}</span>
  <span className="font-mono text-2xs text-slate-600 dark:text-slate-300">
- معامل التحويل: {u.conversion_factor} {unitName(product.base_unit_id)}
+ 1 {unitName(productUnits
+          .filter((level) => level.level_order === (u.level_order || 2) - 1)
+          .sort((a, b) => (a.level_order || 0) - (b.level_order || 0))[0]?.unit_id || product.base_unit_id)}
+          = {u.conversion_factor} {unitsById[u.unit_id]?.name || u.unit_name || 'وحدة'}
  </span>
  </div>
  ))}

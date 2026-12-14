@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { roundQty, roundMoney } from '@/lib/decimal';
 import { db } from '@/core/db/app_database';
 import { SyncQueueManager } from '@/core/sync/sync_queue_manager';
 import type { StockLevel, InventoryTransaction } from '@/types';
@@ -33,7 +34,7 @@ export class StockAdjustmentService {
 
 		const allowNegativeSetting = await db.app_settings.get('allow_negative_stock');
 		const allowNegative = allowNegativeSetting?.value === 'true';
-		const baseQuantity = params.quantity * params.conversionFactor;
+		const baseQuantity = roundQty(params.quantity * params.conversionFactor);
 		const isOutbound = baseQuantity < 0;
 		const now = new Date().toISOString();
 		const stockId = `${params.warehouseId}_${params.productId}`;
@@ -46,7 +47,7 @@ export class StockAdjustmentService {
 				async () => {
 					const currentStock = await db.stock_levels.get(stockId);
 					const currentQty = currentStock?.quantity || 0;
-					const newBalance = currentQty + baseQuantity;
+					const newBalance = roundQty(currentQty + baseQuantity);
 
 					if (newBalance < 0 && !allowNegative) {
 						throw new Error(
@@ -61,7 +62,7 @@ export class StockAdjustmentService {
 						product_id: params.productId,
 						quantity: newBalance,
 						reserved_quantity: currentStock?.reserved_quantity || 0,
-						available_quantity: newBalance - (currentStock?.reserved_quantity || 0),
+						available_quantity: roundQty(newBalance - (currentStock?.reserved_quantity || 0)),
 						updated_at: now,
 						sync_status: 'pending'
 					};
@@ -91,7 +92,7 @@ export class StockAdjustmentService {
 						unit_conversion_factor: params.conversionFactor,
 						base_quantity: baseQuantity,
 						unit_cost: params.unitCost,
-						total_cost: Math.abs(baseQuantity * params.unitCost),
+						total_cost: roundMoney(Math.abs(params.quantity * params.unitCost)),
 						balance_after: newBalance,
 						notes: params.notes,
 						created_by: params.userId,
@@ -152,7 +153,7 @@ export class StockAdjustmentService {
 						orgId: params.orgId,
 						date: now,
 						referenceId: movementId,
-						value: baseQuantity * params.unitCost,
+						value: roundMoney(Math.abs(params.quantity * params.unitCost)),
 						notes: params.notes || (params.type === 'damaged' ? 'توالف / تلف' : 'تسوية يدوية'),
 						userId: params.userId
 					});

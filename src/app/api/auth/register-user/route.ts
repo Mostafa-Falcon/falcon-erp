@@ -10,7 +10,7 @@ export async function POST(req: Request) {
 			phone,
 			orgId,
 			orgName,
-			activityType = 'retail',
+			activityType,
 			transportToken,
 			branchId,
 			warehouseId,
@@ -34,6 +34,14 @@ export async function POST(req: Request) {
 			typeof transportToken !== 'string' || transportToken.length < 32) {
 			return NextResponse.json({ error: 'بيانات التسجيل غير مكتملة أو غير صالحة.' }, { status: 400 });
 		}
+		const allowedActivityTypes = new Set([
+			'retail', 'supermarket', 'pharmacy', 'clothing', 'electronics', 'mobile_shop',
+			'hardware', 'restaurant', 'cafe', 'shop_fitting', 'education', 'services'
+		]);
+		if (typeof activityType !== 'string' || !allowedActivityTypes.has(activityType.trim().toLowerCase())) {
+			return NextResponse.json({ error: 'اختر مجال نشاط صالحًا للمنشأة.' }, { status: 400 });
+		}
+		const cleanActivityType = activityType.trim().toLowerCase();
 		const cleanFullName = fullName?.trim() || 'مدير النظام';
 		const now = new Date().toISOString();
 		const trialExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
@@ -51,7 +59,7 @@ export async function POST(req: Request) {
 				org_id: orgId || '',
 				role: role,
 				account_type: 'business_owner',
-				activity_type: activityType,
+				activity_type: cleanActivityType,
 				subscription_tier: 'trial'
 			}
 		});
@@ -91,7 +99,7 @@ export async function POST(req: Request) {
 				{
 					name: orgName || `مؤسسة ${cleanFullName}`,
 					currency: 'EGP',
-					activity_type: activityType,
+					activity_type: cleanActivityType,
 					phone: phone?.trim() || null,
 					subscription_tier: 'trial',
 					subscription_status: 'trial',

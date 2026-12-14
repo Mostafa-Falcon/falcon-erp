@@ -1,14 +1,22 @@
 import type { Metadata, Viewport } from 'next';
-import { Cairo } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { Toaster } from '@/components/ui/sonner';
 import { DirectionProvider } from '@radix-ui/react-direction';
 import { PwaRegister } from '@/components/layout/PwaRegister';
 import Script from 'next/script';
 
-const cairo = Cairo({
-  subsets: ['arabic', 'latin'],
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
+// Self-hosted so the app never depends on fonts.googleapis.com at build or runtime.
+const cairo = localFont({
+  src: [
+    { path: '../fonts/Cairo-300.ttf', weight: '300', style: 'normal' },
+    { path: '../fonts/Cairo-400.ttf', weight: '400', style: 'normal' },
+    { path: '../fonts/Cairo-500.ttf', weight: '500', style: 'normal' },
+    { path: '../fonts/Cairo-600.ttf', weight: '600', style: 'normal' },
+    { path: '../fonts/Cairo-700.ttf', weight: '700', style: 'normal' },
+    { path: '../fonts/Cairo-800.ttf', weight: '800', style: 'normal' },
+    { path: '../fonts/Cairo-900.ttf', weight: '900', style: 'normal' },
+  ],
   display: 'swap',
   variable: '--font-cairo',
 });

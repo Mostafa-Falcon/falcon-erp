@@ -1,3 +1,4 @@
+import { getUnitToBaseFactor } from '@/modules/inventory/unit_conversion';
 import { useState, useEffect } from'react';
 import { toast } from'sonner';
 import { useSessionStore } from'@/core/state/useSessionStore';
@@ -136,12 +137,19 @@ export function usePosData() {
  const list: UnitOption[] = [
  { unitId: p.base_unit_id, factor: 1, price: p.sale_price },
  ];
- for (const pu of pUnitsByProduct.get(p.id) || []) {
- const basePrice = pu.sale_price ?? p.sale_price;
+ const productLevels = (pUnitsByProduct.get(p.id) || []).sort(
+ (a, b) => (a.level_order || 0) - (b.level_order || 0)
+ );
+ for (const pu of productLevels) {
+ const factor = getUnitToBaseFactor(p.base_unit_id, pu.unit_id, productLevels);
+ if (factor === null) {
+ console.warn('[POS] Skipping invalid product unit conversion', { productId: p.id, unitId: pu.unit_id });
+ continue;
+ }
  list.push({
  unitId: pu.unit_id,
- factor: pu.conversion_factor || 1,
- price: basePrice !== undefined && pu.sale_price !== undefined ? pu.sale_price : ((p.sale_price || 0) / (pu.conversion_factor || 1)),
+ factor,
+ price: pu.sale_price !== undefined ? pu.sale_price : Number(((p.sale_price || 0) * factor).toFixed(4)),
  });
  }
 

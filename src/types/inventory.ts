@@ -118,7 +118,7 @@ export interface ProductUnit {
  org_id?: EntityId;
  product_id: EntityId;
  unit_id: EntityId;
- conversion_factor: number; // How many base units in this unit (explicitly set)
+ conversion_factor: number; // Pack size: how many next-level units fit in one previous-level unit
  /** ترتيب المستوى داخل صنف: 1 = الوحدة الأساسية، 2+ = المستويات الأعلى (بالتسلسل). */
  level_order?: number;
  /** نسخة ثابتة من اسم المستوى كما أدخله صاحب المنشأة وقت الحفظ (عرض بدون JOIN حتى offline). */
@@ -216,8 +216,8 @@ export interface InventoryTransaction {
  reference_id?: EntityId | null;
  quantity: number;
  unit_id: EntityId;
- unit_conversion_factor: number;
- base_quantity: number; // quantity * conversion_factor
+ unit_conversion_factor: number; // Base units per one entered unit for version 2 movements.
+ base_quantity: number; // quantity × transaction conversion factor (base units per entered unit)
  unit_cost: number;
  total_cost: number;
  balance_after: number; // running balance in warehouse
@@ -267,7 +267,7 @@ export interface StockTransferItem {
  unit_id: EntityId;
  conversion_factor: number;
  quantity: number; // In selected unit
- base_quantity: number; // quantity * conversion_factor
+ base_quantity: number; // quantity × transaction conversion factor (base units per entered unit)
  unit_cost: number;
  total_cost: number;
 }

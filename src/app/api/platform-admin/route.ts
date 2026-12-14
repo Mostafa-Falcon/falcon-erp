@@ -53,6 +53,9 @@ export async function GET(request: Request) {
     const orgIds = (organizations || []).map((org) => org.id);
     let subscriptions: Record<string, unknown>[] = [];
     let payments: Record<string, unknown>[] = [];
+    const publicSettingsPromise = context.admin.from('platform_public_settings')
+      .select('displayed_user_count, facebook_page_url, public_likes_enabled, updated_at')
+      .eq('id', 1).maybeSingle();
     const auditResultPromise = context.admin.from('platform_audit_logs')
       .select('id, actor_user_id, action, org_id, details, created_at')
       .order('created_at', { ascending: false }).limit(30);
@@ -84,7 +87,7 @@ export async function GET(request: Request) {
       if (!paymentByOrg.has(orgId)) paymentByOrg.set(orgId, payment);
     }
 
-    const auditResult = await auditResultPromise;
+    const [publicSettingsResult, auditResult] = await Promise.all([publicSettingsPromise, auditResultPromise]);
     if (auditResult.error) throw auditResult.error;
 
     const rows = (organizations || []).map((org) => ({
@@ -96,6 +99,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       organizations: rows,
       auditLogs: auditResult.data || [],
+      publicSettings: publicSettingsResult.data || { displayed_user_count: 0, facebook_page_url: null, public_likes_enabled: true },
       summary: {
         total: rows.length,
         active: rows.filter((org) => org.is_active && ['active', 'lifetime'].includes(String(org.subscription_status))).length,
@@ -124,7 +128,40 @@ export async function POST(request: Request) {
       isActive?: boolean;
       status?: 'active' | 'suspended' | 'cancelled' | 'past_due' | 'trial';
       reason?: string;
+      displayedUserCount?: number;
+      facebookPageUrl?: string | null;
+      publicLikesEnabled?: boolean;
     };
+
+    if (body.action === 'save_public_site_settings') {
+      const count = body.displayedUserCount;
+      const pageUrl = body.facebookPageUrl?.trim() || null;
+      if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || count > 50_000_000) {
+        return NextResponse.json({ error: 'عدد المستخدمين يجب أن يكون رقمًا صحيحًا بين صفر و50 مليون.' }, { status: 400 });
+      }
+      if (pageUrl && (!/^https:\/\/(www\.)?(facebook\.com|fb\.com)\//i.test(pageUrl) || pageUrl.length > 500)) {
+        return NextResponse.json({ error: 'رابط Facebook غير صالح. استخدم رابط صفحة يبدأ بـ https://facebook.com/.' }, { status: 400 });
+      }
+      if (typeof body.publicLikesEnabled !== 'boolean') {
+        return NextResponse.json({ error: 'حالة إظهار رابط صفحة Facebook غير محددة.' }, { status: 400 });
+      }
+      const { error } = await context.admin.from('platform_public_settings').upsert({
+        id: 1,
+        displayed_user_count: count,
+        facebook_page_url: pageUrl,
+        public_likes_enabled: body.publicLikesEnabled,
+        updated_at: new Date().toISOString(),
+        updated_by: context.user.id,
+      }, { onConflict: 'id' });
+      if (error) throw error;
+      await context.admin.from('platform_audit_logs').insert({
+        actor_user_id: context.user.id,
+        action: 'public_site_settings_updated',
+        org_id: null,
+        details: { displayed_user_count: count, facebook_page_url: pageUrl, public_likes_enabled: body.publicLikesEnabled },
+      });
+      return NextResponse.json({ success: true });
+    }
 
     if (!body.orgId || !/^[0-9a-f-]{36}$/i.test(body.orgId)) {
       return NextResponse.json({ error: 'معرّف المنشأة غير صالح.' }, { status: 400 });

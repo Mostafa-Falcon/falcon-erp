@@ -1,8 +1,9 @@
-﻿import Dexie from 'dexie';
+import Dexie from 'dexie';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/core/db/app_database';
 import { SyncQueueManager } from '@/core/sync/sync_queue_manager';
 import { roundQty, roundMoney } from '@/lib/decimal';
+import { getCumulativePackSizeForLevel } from '@/modules/inventory/unit_conversion';
 import { safeLower } from '@/lib/format';
 import type {
 	InventoryTransaction,
@@ -86,8 +87,8 @@ export class StockMovementService {
 				warehouse_id: params.warehouseId,
 				batch_number: params.batchNumber,
 				expiry_date: params.expiryDate || null,
-				initial_quantity: Math.max(0, params.delta),
-				current_quantity: params.delta < 0 && params.allowNegative !== true ? 0 : params.delta,
+				initial_quantity: roundQty(Math.max(0, params.delta)),
+				current_quantity: params.delta < 0 && params.allowNegative !== true ? 0 : roundQty(params.delta),
 				purchase_price: baseUnitCost,
 				unit_id: params.unitId,
 				unit_name: params.unitName,
@@ -104,7 +105,7 @@ export class StockMovementService {
 		// لا نُخفي العجز بالقص عند الصفر: السياسة وحدها تحدد هل السالب مسموح.
 		// الـ delta يُرسل كما هو للسيرفر، فيبقى الرصيد المحلي مطابقًا للسحابة.
 		const rawNext = existing.current_quantity + params.delta;
-		const nextQuantity = rawNext < 0 && params.allowNegative !== true ? 0 : rawNext;
+		const nextQuantity = rawNext < 0 && params.allowNegative !== true ? 0 : roundQty(rawNext);
 		const storeLevelInfo =
 			params.unitId !== undefined ||
 			params.unitName !== undefined ||
@@ -192,7 +193,7 @@ export class StockMovementService {
 		const factor = params.conversionFactor > 0 ? params.conversionFactor : 1;
 		// Base quantity = units × conversion factor (same convention as server-side
 		// falcon_create_sales_invoice, which does round(qty * factor, 2)).
-		const baseQuantity = effectiveQuantity * factor;
+		const baseQuantity = roundQty(effectiveQuantity * factor);
 
 		const executeMovement = async (): Promise<{ success: boolean; newBalance: number; error?: string }> => {
 					const product = await db.products.get(params.productId);
@@ -204,7 +205,7 @@ export class StockMovementService {
 					const allowNegative = params.allowNegative === true || allowNegativeSetting?.value === 'true';
 					const currentStock = await db.stock_levels.get(stockId);
 					const currentQty = currentStock?.quantity || 0;
-					const newBalance = currentQty + baseQuantity;
+					const newBalance = roundQty(currentQty + baseQuantity);
 
 					if (newBalance < 0 && !allowNegative) {
 						return {
@@ -261,7 +262,7 @@ export class StockMovementService {
 						product_id: params.productId,
 						quantity: newBalance,
 						reserved_quantity: currentStock?.reserved_quantity || 0,
-						available_quantity: newBalance - (currentStock?.reserved_quantity || 0),
+						available_quantity: roundQty(newBalance - (currentStock?.reserved_quantity || 0)),
 						updated_at: now,
 						sync_status: 'pending'
 					};
@@ -347,8 +348,8 @@ export class StockMovementService {
 
 	/**
 	 * Recomputes the per-level quantity silo (available_quantity) for every
-	 * product unit from the aggregated base-unit stock across all warehouses.
-	 * Stored in the unit of that level (totalAvailableBase / conversion_factor).
+	 * product unit from the aggregated base-unit stock across all warehouses using cumulative pack sizes.
+	 * Stored in the unit of that level (totalAvailableBase × cumulative pack size).
 	 */
 	public static async syncProductLevelSilos(productId: string): Promise<void> {
 		const units = await db.product_units.where('product_id').equals(productId).toArray();
@@ -361,10 +362,15 @@ export class StockMovementService {
 		);
 		const now = new Date().toISOString();
 
-		const updateSilos = async () => {
-			for (const u of units) {
-				const factor = u.conversion_factor > 0 ? u.conversion_factor : 1;
-				const silo = roundQty(totalAvailableBase * factor);
+    const orderedUnits = [...units].sort((a, b) => (a.level_order || 0) - (b.level_order || 0));
+    const updateSilos = async () => {
+      for (const u of orderedUnits) {
+        const packSize = getCumulativePackSizeForLevel(u.unit_id, orderedUnits);
+        if (packSize === null) {
+          console.warn('[Inventory] Skipping invalid product-unit silo conversion', { productId, unitId: u.unit_id });
+          continue;
+        }
+        const silo = roundQty(totalAvailableBase * packSize);
 				if (roundQty(u.available_quantity ?? 0) === silo) continue;
 				const updated: ProductUnit = {
 					...u,

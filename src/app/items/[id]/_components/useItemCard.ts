@@ -1,4 +1,6 @@
-﻿'use client';
+'use client';
+
+import { decomposeBaseStockQuantity } from '@/modules/inventory/unit_conversion';
 
 import { safeLower } from '@/lib/format';
 import { useState, useEffect, useMemo, useCallback } from'react';
@@ -216,18 +218,21 @@ export function useItemCard(productId: string) {
  const currentStock = stockLevels.reduce((sum, s) => sum + s.quantity, 0);
  const baseUName = product && unitsById[product.base_unit_id]?.name ? unitsById[product.base_unit_id].name :'وحدة';
 
- // Multi-unit formatted stock breakdown
- const secUnit = productUnits[0];
- let stockBreakdownText ='';
- if (secUnit && secUnit.conversion_factor && secUnit.conversion_factor > 1) {
- const factor = secUnit.conversion_factor;
- const baseQty = Math.floor(currentStock / factor);
- const remQty = Math.round(currentStock % factor);
- const secUName = unitsById[secUnit.unit_id]?.name ||'وحدة فرعية';
- stockBreakdownText =`${baseQty} ${baseUName} + ${remQty} ${secUName}`;
- } else {
- stockBreakdownText =`${formatNumber(currentStock)} ${baseUName}`;
- }
+ // Stock is stored in the largest/base unit; decompose it through the
+  // complete packaging hierarchy (not only the first secondary unit).
+  const orderedProductUnits = [...productUnits].sort((a, b) => (a.level_order || 0) - (b.level_order || 0));
+  const breakdown = product
+    ? decomposeBaseStockQuantity(currentStock, product.base_unit_id, orderedProductUnits)
+    : [];
+  const stockBreakdownText = breakdown
+    .filter((part) => part.quantity > 0)
+    .map((part) => {
+      const name = part.unitId === product?.base_unit_id
+        ? baseUName
+        : (unitsById[part.unitId]?.name || orderedProductUnits.find((u) => u.unit_id === part.unitId)?.unit_name || 'وحدة');
+      return `${part.quantity} ${name}`;
+    })
+    .join(' + ') || `0 ${baseUName}`;
 
  // Sorting handlers
  const handleTxSort = (field:'created_at'|'quantity'|'total_cost'|'transaction_type') => {

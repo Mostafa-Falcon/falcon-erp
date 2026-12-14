@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { safeLower } from '@/lib/format';
 import { db } from '@/core/db/app_database';
@@ -521,6 +521,35 @@ export function useProductForm({
         if (!name.trim()) {
             toast.error('يرجى إدخال اسم الصنف.');
             return;
+        }
+
+        if (itemTypeMode === 'unit') {
+            const hasLevel2 = Boolean(unitLevels[1]?.unitName.trim());
+            const hasLevel3 = Boolean(unitLevels[2]?.unitName.trim());
+            if (hasLevel3 && !hasLevel2) {
+                toast.error('يجب تحديد الوحدة الثانية قبل إضافة مستوى التعبئة الثالث.');
+                return;
+            }
+
+            const configuredLevels = unitLevels.filter((level) => level.unitName.trim());
+            const normalizedUnits = configuredLevels.map((level) => safeLower(level.unitName.trim()));
+            if (new Set(normalizedUnits).size !== normalizedUnits.length) {
+                toast.error('لا يمكن تكرار اسم الوحدة داخل مستويات تعبئة الصنف.');
+                return;
+            }
+
+            for (let index = 1; index < unitLevels.length; index++) {
+                if (!unitLevels[index]?.unitName.trim()) continue;
+                const factor = Number(unitLevels[index].conversionFactor);
+                if (!Number.isFinite(factor) || factor < 1) {
+                    toast.error(`معامل تفكيك «${unitLevels[index].unitName}» يجب أن يكون رقمًا صالحًا وأكبر من أو يساوي 1.`);
+                    return;
+                }
+            }
+            if (configuredLevels.length > 3) {
+                toast.error('الحد الأقصى لمستويات التعبئة هو ثلاثة مستويات.');
+                return;
+            }
         }
 
         const normalizedName = safeLower(name).replace(/\s+/g, ' ').trim();

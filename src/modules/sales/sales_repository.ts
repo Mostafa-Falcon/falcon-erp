@@ -371,8 +371,9 @@ export class SalesRepository {
           batch_id: item.batchId || null,
           unit_id: item.unitId,
           conversion_factor: item.conversionFactor,
+          conversion_version: 2,
           quantity: item.quantity,
-          base_quantity: item.quantity * item.conversionFactor,
+          base_quantity: toBaseQty(item.quantity, item.conversionFactor),
           unit_price: item.unitPrice,
           unit_cost: item.unitCost,
           discount_amount: disc,
@@ -627,6 +628,7 @@ export class SalesRepository {
         batch_id: item.batchId || null,
         unit_id: item.unitId,
         conversion_factor: item.conversionFactor,
+        conversion_version: 2,
         quantity: item.quantity,
         unit_price: item.unitPrice,
         unit_cost: item.unitCost,
@@ -886,6 +888,7 @@ export class SalesRepository {
     batchNumber?: string;
     unitId: string;
     conversionFactor: number;
+    conversionVersion?: 1 | 2;
     quantity: number;
     unitPrice: number;
     unitCost: number;
@@ -1048,6 +1051,7 @@ export class SalesRepository {
           batch_id: item.batchId,
           unit_id: item.unitId,
           conversion_factor: item.conversionFactor,
+          conversion_version: item.conversionVersion ?? 2,
           quantity: item.quantity,
           base_quantity: toBaseQty(item.quantity, item.conversionFactor),
           unit_price: item.unitPrice,
@@ -1294,6 +1298,7 @@ export class SalesRepository {
  batchId?: string | null;
  unitId: string;
  conversionFactor: number;
+ conversionVersion?: 1 | 2;
  quantity: number;
  unitPrice: number;
  unitCost: number;
@@ -1354,6 +1359,7 @@ export class SalesRepository {
       batch_id: line.batchId || null,
       unit_id: line.unitId,
       conversion_factor: line.conversionFactor,
+      conversion_version: line.conversionVersion ?? 2,
       quantity: line.quantity,
       base_quantity: toBaseQty(line.quantity, line.conversionFactor),
       unit_price: line.unitPrice,

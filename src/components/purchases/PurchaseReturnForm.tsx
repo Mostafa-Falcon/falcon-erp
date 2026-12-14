@@ -1,5 +1,7 @@
 'use client';
 
+import { getUnitToBaseFactor } from '@/modules/inventory/unit_conversion';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
@@ -112,8 +114,16 @@ export function PurchaseReturnForm({
       const opts: Record<string, { unitId: string; factor: number; cost?: number }[]> = {};
       for (const p of prods) {
         const list: { unitId: string; factor: number; cost?: number }[] = [{ unitId: p.base_unit_id, factor: 1 }];
-        for (const pu of puList.filter((x) => x.product_id === p.id)) {
-          list.push({ unitId: pu.unit_id, factor: pu.conversion_factor || 1, cost: pu.purchase_price });
+        const productLevels = puList
+          .filter((x) => x.product_id === p.id)
+          .sort((a, b) => (a.level_order || 0) - (b.level_order || 0));
+        for (const pu of productLevels) {
+          const factor = getUnitToBaseFactor(p.base_unit_id, pu.unit_id, productLevels);
+          if (factor === null) {
+            console.warn('[PurchaseReturn] Skipping invalid product unit conversion', { productId: p.id, unitId: pu.unit_id });
+            continue;
+          }
+          list.push({ unitId: pu.unit_id, factor, cost: pu.purchase_price });
         }
         opts[p.id] = list;
       }
@@ -595,7 +605,7 @@ export function PurchaseReturnForm({
                     <label className="block text-3xs font-bold text-slate-500 dark:text-slate-400 mb-1">
                       الوحدة
                     </label>
-                    <Select value={line.unitId} onValueChange={(val) => onUnitChange(idx, val)}>
+                    <Select value={line.unitId} onValueChange={(val) => onUnitChange(idx, val)} disabled={!!presetInvoiceId}>
                       <SelectTrigger className="w-full h-9 rounded-xl bg-surface border-slate-200 dark:border-slate-800 text-xs font-bold">
                         <SelectValue placeholder="الوحدة" />
                       </SelectTrigger>

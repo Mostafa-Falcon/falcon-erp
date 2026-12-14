@@ -54,6 +54,7 @@ interface EditableLine {
  batchId?: string | null;
  unitId: string;
  conversionFactor: number;
+ conversionVersion?: 1 | 2;
  quantity: number;
  unitPrice: number;
  unitCost: number;
@@ -104,6 +105,7 @@ export function EditInvoiceModal({
  batchId: it.batch_id,
  unitId: it.unit_id,
  conversionFactor: it.conversion_factor || 1,
+ conversionVersion: it.conversion_version || 1,
  quantity: it.quantity,
  unitPrice: it.unit_price,
  unitCost: it.unit_cost,
@@ -137,6 +139,7 @@ export function EditInvoiceModal({
  productId: prod.id,
  unitId: prod.base_unit_id,
  conversionFactor: 1,
+ conversionVersion: 2,
  quantity: 1,
  unitPrice: prod.sale_price || 0,
  unitCost: prod.cost_price || 0,
@@ -195,6 +198,7 @@ export function EditInvoiceModal({
  batchId: l.batchId,
  unitId: l.unitId,
  conversionFactor: l.conversionFactor,
+ conversionVersion: l.conversionVersion,
  quantity: Number(l.quantity) || 1,
  unitPrice: Number(l.unitPrice) || 0,
  unitCost: Number(l.unitCost) || 0,

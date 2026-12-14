@@ -1,4 +1,5 @@
-const CACHE_NAME = 'falcon-erp-v4';
+// Bump this on every deploy so old cached chunks are purged on activate.
+const CACHE_NAME = 'falcon-erp-v5';
 
 // Core routes to pre-cache on install
 const PRECACHE_URLS = [
@@ -51,35 +52,22 @@ self.addEventListener('fetch', (event) => {
   // Exclude Supabase Cloud API calls (handled by cloud_read_gate & Dexie fallback)
   if (url.origin.includes('supabase.co')) return;
 
-  // Strategy 1: Static Next.js Chunks & Assets (/_next/static/*) -> Cache First
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.match(/\.(js|css|woff2|png|jpg|svg|ico)$/)) {
+  // Strategy 1: Static chunks/assets -> Network First with offline cache fallback.
+  // Cache-first here served outdated JS after a deploy and broke page hydration.
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.match(/\.(js|css|woff2|ttf|png|jpg|svg|ico)$/)) {
     event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) {
-          // Fetch update in background if online
-          fetch(event.request)
-            .then((networkResponse) => {
-              if (networkResponse && networkResponse.status === 200) {
-                const responseClone = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
-              }
-            })
-            .catch(() => {});
-          return cachedResponse;
-        }
-
-        return fetch(event.request).then((networkResponse) => {
+      fetch(event.request)
+        .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
           }
           return networkResponse;
-        }).catch(async () => {
-          // Offline and nothing cached -> valid empty response instead of an unhandled rejection
-          const cachedRoute = await caches.match(event.request);
-          return cachedRoute || new Response('', { status: 504, statusText: 'Offline' });
-        });
-      })
+        })
+        .catch(async () => {
+          const cached = await caches.match(event.request);
+          return cached || new Response('', { status: 504, statusText: 'Offline' });
+        })
     );
     return;
   }

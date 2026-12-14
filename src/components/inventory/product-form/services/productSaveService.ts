@@ -1,4 +1,4 @@
-﻿import { safeLower } from '@/lib/format';
+import { safeLower } from '@/lib/format';
 import { ProductRepository } from'@/modules/inventory/product_repository';
 import { db } from'@/core/db/app_database';
 import { getSubscriptionPermissions } from'@/core/constants/subscription_profiles';
@@ -306,14 +306,13 @@ export async function saveProductData(payload: SaveProductPayload): Promise<void
  const rawQty = parseFloat(b.quantity) || 0;
  if (rawQty <= 0) continue;
 
- let factor = 1;
- if (itemTypeMode ==='unit') {
- if (b.unitLevelId ==='level-2'&& unitLevels[1]) {
- factor = parseFloat(unitLevels[1].conversionFactor) || 1;
- } else if (b.unitLevelId ==='level-3'&& unitLevels[2]) {
- factor = parseFloat(unitLevels[2].conversionFactor) || 1;
- }
- }
+   let packSize = 1;
+  if (itemTypeMode === 'unit') {
+    const f2 = Math.max(1, parseFloat(unitLevels[1]?.conversionFactor || '1') || 1);
+    const f3 = Math.max(1, parseFloat(unitLevels[2]?.conversionFactor || '1') || 1);
+    if (b.unitLevelId === 'level-2') packSize = f2;
+    else if (b.unitLevelId === 'level-3') packSize = f2 * f3;
+  }
 
  let expiryIso: string | null = null;
  if (b.year && b.month && b.day) {
@@ -327,7 +326,7 @@ export async function saveProductData(payload: SaveProductPayload): Promise<void
  warehouse_id: targetWarehouseId,
  batch_number: b.batchNumber.trim() ||`BATCH-${Date.now().toString().slice(-4)}-${i + 1}`,
  expiry_date: expiryIso,
- initial_quantity: rawQty * factor,
+ initial_quantity: Number((rawQty / packSize).toFixed(8)),
  purchase_price: pPrice,
  });
  }

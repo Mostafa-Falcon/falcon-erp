@@ -1,5 +1,7 @@
 'use client';
 
+import { getUnitToBaseFactor } from '@/modules/inventory/unit_conversion';
+
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -59,6 +61,7 @@ interface Line {
   expiryDate: string;
   unitId: string;
   conversionFactor: number;
+  conversionVersion?: 1 | 2;
   qty: string;
   cost: string; // Purchase Price
   discountPercent: string; // Line Discount %
@@ -208,6 +211,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
             expiryDate: l.expiryDate || '',
             unitId: l.unitId || '',
             conversionFactor: l.conversionFactor || 1,
+            conversionVersion: l.conversionVersion ?? 1,
             qty: String(l.qty ?? '1'),
             cost: String(l.cost ?? '0'),
             discountPercent: String(l.discountPercent ?? '0'),
@@ -269,8 +273,16 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         if (p.base_unit_id) {
           list.push({ unitId: p.base_unit_id, factor: 1 });
         }
-        for (const pu of pUnits.filter((x) => x.product_id === p.id)) {
-          list.push({ unitId: pu.unit_id, factor: pu.conversion_factor || 1, cost: pu.purchase_price });
+        const productLevels = pUnits
+          .filter((x) => x.product_id === p.id)
+          .sort((a, b) => (a.level_order || 0) - (b.level_order || 0));
+        for (const pu of productLevels) {
+          const factor = getUnitToBaseFactor(p.base_unit_id, pu.unit_id, productLevels);
+          if (factor === null) {
+            console.warn('[Purchases] Skipping invalid product unit conversion', { productId: p.id, unitId: pu.unit_id });
+            continue;
+          }
+          list.push({ unitId: pu.unit_id, factor, cost: pu.purchase_price });
         }
         opts[p.id] = list;
       }
@@ -336,6 +348,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
           expiryDate: it.expiry_date || '',
           unitId: it.unit_id,
           conversionFactor: it.conversion_factor || 1,
+          conversionVersion: it.conversion_version || 1,
           qty: String(it.quantity || 0),
           cost: String(it.unit_cost || 0),
           discountPercent: '0',
@@ -410,6 +423,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         expiryDate: '',
         unitId: defUnit?.unitId || p.base_unit_id || '',
         conversionFactor: defUnit?.factor || 1,
+        conversionVersion: 2,
         qty: '1',
         cost: String(defUnit?.cost ?? p.purchase_price ?? 0),
         discountPercent: '0',
@@ -443,6 +457,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
       expiryDate: '',
       unitId: baseUnit.id,
       conversionFactor: 1,
+      conversionVersion: 2,
       qty: '1',
       cost: '0',
       discountPercent: '0',
@@ -497,6 +512,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
     updateLine(idx, {
       unitId,
       conversionFactor: u?.factor || 1,
+      conversionVersion: 2,
       cost: u && u.cost !== undefined ? String(u.cost) : line.cost,
     });
   };
@@ -639,6 +655,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         expiryDate?: string | null;
         unitId: string;
         conversionFactor: number;
+        conversionVersion?: 1 | 2;
         quantity: number;
         unitCost: number;
         salePrice?: number;
@@ -668,6 +685,7 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
           expiryDate: line.expiryDate || undefined,
           unitId: line.unitId,
           conversionFactor: line.conversionFactor,
+          conversionVersion: line.conversionVersion ?? 2,
           quantity: Number(line.qty),
           unitCost: Number(line.cost) || 0,
           salePrice: newSalePrice > 0 ? newSalePrice : (p?.sale_price ?? 0),

@@ -8,7 +8,7 @@ import { ProductRepository } from'@/modules/inventory/product_repository';
 import { AccountingRepository } from'@/modules/accounting/accounting_repository';
 import { getSubscriptionPermissions } from'@/core/constants/subscription_profiles';
 import { DocumentNumberService } from'@/core/sync/document_number_service';
-import { roundMoney, roundTo } from '@/lib/decimal';
+import { roundMoney, roundTo, toBaseQty } from '@/lib/decimal';
 import type {
  PurchaseInvoice,
  PurchaseInvoiceItem,
@@ -76,6 +76,7 @@ export class PurchasesRepository {
  expiryDate?: string | null;
  unitId: string;
  conversionFactor: number;
+ conversionVersion?: 1 | 2;
  quantity: number;
  unitCost: number;
  salePrice?: number;
@@ -135,8 +136,9 @@ export class PurchasesRepository {
  expiry_date: item.expiryDate,
  unit_id: item.unitId,
  conversion_factor: item.conversionFactor,
+ conversion_version: item.conversionVersion ?? 2,
  quantity: item.quantity,
- base_quantity: item.quantity * item.conversionFactor,
+ base_quantity: toBaseQty(item.quantity, item.conversionFactor),
  unit_cost: item.unitCost,
  sale_price: item.salePrice,
  tax_rate: taxRate,
@@ -553,6 +555,7 @@ export class PurchasesRepository {
  expiryDate?: string | null;
  unitId: string;
  conversionFactor: number;
+ conversionVersion?: 1 | 2;
  quantity: number;
  unitCost: number;
  salePrice?: number;
@@ -597,8 +600,9 @@ export class PurchasesRepository {
  expiry_date: item.expiryDate,
  unit_id: item.unitId,
  conversion_factor: item.conversionFactor,
+ conversion_version: item.conversionVersion ?? 2,
  quantity: item.quantity,
- base_quantity: item.quantity * item.conversionFactor,
+ base_quantity: toBaseQty(item.quantity, item.conversionFactor),
  unit_cost: item.unitCost,
  sale_price: item.salePrice,
  tax_rate: taxRate,
@@ -805,6 +809,7 @@ export class PurchasesRepository {
  productId: string;
  unitId: string;
  conversionFactor: number;
+ conversionVersion?: 1 | 2;
  quantity: number;
  unitCost: number;
  discountAmount?: number;

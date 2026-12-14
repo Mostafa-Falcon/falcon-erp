@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { toBaseQty, roundMoney, roundQty } from '@/lib/decimal';
 import { db } from '@/core/db/app_database';
 import { SyncQueueManager } from '@/core/sync/sync_queue_manager';
 import { DocumentNumberService } from '@/core/sync/document_number_service';
@@ -147,9 +148,9 @@ export class StockTransferRepository {
  unit_id: i.unitId,
  conversion_factor: i.conversionFactor,
  quantity: i.quantity,
- base_quantity: i.quantity * i.conversionFactor,
+ base_quantity: toBaseQty(i.quantity, i.conversionFactor),
  unit_cost: i.unitCost,
- total_cost: i.quantity * i.conversionFactor * i.unitCost,
+ total_cost: roundMoney(Math.abs(i.quantity * i.unitCost)),
  }));
 
  await db.transaction(
@@ -367,7 +368,7 @@ export class StockTransferRepository {
  const stockId =`${params.warehouseId}_${params.productId}`;
  const currentStock = await db.stock_levels.get(stockId);
  const currentQty = currentStock?.quantity || 0;
- const newBalance = currentQty + params.baseQuantity;
+ const newBalance = roundQty(currentQty + params.baseQuantity);
 
  const updatedLevel: StockLevel = {
  id: stockId,
@@ -376,7 +377,7 @@ export class StockTransferRepository {
  product_id: params.productId,
  quantity: newBalance,
  reserved_quantity: currentStock?.reserved_quantity || 0,
- available_quantity: newBalance - (currentStock?.reserved_quantity || 0),
+ available_quantity: roundQty(newBalance - (currentStock?.reserved_quantity || 0)),
  updated_at: params.now,
  sync_status:'pending',
  };
@@ -403,7 +404,7 @@ export class StockTransferRepository {
  unit_conversion_factor: params.conversionFactor,
  base_quantity: params.baseQuantity,
  unit_cost: params.unitCost,
- total_cost: Math.abs(params.baseQuantity * params.unitCost),
+ total_cost: roundMoney(Math.abs(params.quantity * params.unitCost)),
  balance_after: newBalance,
  notes: params.notes,
  created_by: params.userId,
@@ -446,7 +447,7 @@ export class StockTransferRepository {
  }
 
  // Reduce source lot (floor at zero).
- const sourceNext = Math.max(0, sourceLot.current_quantity - params.baseQuantity);
+ const sourceNext = roundQty(Math.max(0, sourceLot.current_quantity - params.baseQuantity));
  const updatedSource: ProductBatch = {
  ...sourceLot,
  current_quantity: sourceNext,
@@ -470,7 +471,7 @@ export class StockTransferRepository {
  if (destLot) {
  const updatedDest: ProductBatch = {
  ...destLot,
- current_quantity: destLot.current_quantity + params.baseQuantity,
+ current_quantity: roundQty(destLot.current_quantity + params.baseQuantity),
  updated_at: params.now,
  sync_status:'pending',
  };
