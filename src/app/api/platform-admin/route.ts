@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       auditLogs: auditResult.data || [],
       summary: {
         total: rows.length,
-        active: rows.filter((org) => org.is_active && org.subscription_status === 'active').length,
+        active: rows.filter((org) => org.is_active && ['active', 'lifetime'].includes(String(org.subscription_status))).length,
         trials: rows.filter((org) => org.subscription_tier === 'trial').length,
         suspended: rows.filter((org) => !org.is_active || org.subscription_status === 'suspended').length,
       },
@@ -145,6 +145,16 @@ export async function POST(request: Request) {
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
+      return NextResponse.json({ success: true, data });
+    }
+
+    if (body.action === 'set_lifetime') {
+      const { data, error } = await context.admin.rpc('falcon_admin_set_lifetime', {
+        p_org_id: body.orgId,
+        p_admin_user_id: context.user.id,
+        p_reason: body.reason || 'منح تفعيل مدى الحياة — استخدام داخلي لشركة Logixa فقط',
+      });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
       return NextResponse.json({ success: true, data });
     }
 

@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Building2, RefreshCw, Search, ShieldCheck, Wallet, Clock3, Ban, CheckCircle2,
-  CalendarClock, ExternalLink, LogOut, AlertTriangle
+  CalendarClock, ExternalLink, LogOut, AlertTriangle, Infinity as InfinityIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -99,6 +99,27 @@ export default function PlatformAdminPage() {
     }
   };
 
+  const grantLifetime = async (org: OrganizationRow) => {
+    if (!window.confirm(`منح "${org.name}" تفعيل مدى الحياة؟ هذا إجراء داخلي لشركة Logixa فقط ولا يظهر في عروض الموقع.`)) return;
+    setBusyOrg(org.id);
+    try {
+      const token = await getToken();
+      const response = await fetch('/api/platform-admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'set_lifetime', orgId: org.id, reason: 'منح تفعيل مدى الحياة — استخدام داخلي' }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر منح تفعيل مدى الحياة.');
+      toast.success('تم منح تفعيل مدى الحياة لهذه المنشأة.');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'تعذر منح تفعيل مدى الحياة.');
+    } finally {
+      setBusyOrg(null);
+    }
+  };
+
   const setStatus = async (org: OrganizationRow, suspended: boolean) => {
     const reason = suspended ? window.prompt('سبب تعليق المنشأة (سيُسجل في سجل التدقيق):') : 'إعادة تفعيل بواسطة مسؤول المنصة';
     if (suspended && reason === null) return;
@@ -151,15 +172,16 @@ export default function PlatformAdminPage() {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">المنشآت والاشتراكات</h2><p className="mt-1 text-sm text-[#BBAA9B]">التفعيل المالي وتسجيل الدفع وتعليق الحسابات.</p></div><div className="relative w-full max-w-sm"><Search className="absolute right-3 top-3 h-4 w-4 text-[#9E8D80]"/><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="بحث بالمنشأة أو البريد أو الهاتف" className="border-white/10 bg-[#100B0C] pr-9 text-white placeholder:text-[#82736A]"/></div></div>
 
           {loading ? <div className="py-14 text-center text-[#BBAA9B]">جارٍ تحميل بيانات المنصة...</div> : !data ? <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200"><AlertTriangle className="mb-2 h-5 w-5"/> تعذر الوصول إلى لوحة الإدارة. تأكد من تسجيل الدخول وإضافة حسابك إلى platform_admins.</div> : filtered.length === 0 ? <div className="py-12 text-center text-[#BBAA9B]">لا توجد منشآت مطابقة.</div> : <div className="space-y-3">{filtered.map((org) => {
+            const isLifetime = org.is_active && org.subscription_status === 'lifetime';
             const isActive = org.is_active && org.subscription_status === 'active';
             const isTrial = org.subscription_tier === 'trial';
             return <article key={org.id} className="grid gap-4 rounded-xl border border-white/10 bg-[#120D0E] p-4 xl:grid-cols-[1.2fr_.9fr_1.3fr] xl:items-center">
-              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-black">{org.name || 'منشأة بدون اسم'}</h3><Badge className={isActive ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300' : isTrial ? 'border-amber-400/30 bg-amber-500/10 text-amber-200' : 'border-red-400/30 bg-red-500/10 text-red-200'}>{isActive ? 'نشط' : isTrial ? 'تجريبي' : 'موقوف / يحتاج مراجعة'}</Badge></div><p className="mt-1 truncate text-xs text-[#A99789]">{org.email || '—'} · {org.phone || '—'}</p><p className="mt-1 text-xs text-[#8E7C70]">{org.activity_type || 'نشاط غير محدد'} · تاريخ التسجيل {date(org.created_at)}</p><p className="mt-1 break-all text-[10px] text-[#74645B]">{org.id}</p></div>
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-black">{org.name || 'منشأة بدون اسم'}</h3><Badge className={isLifetime ? 'border-[#C49A52]/50 bg-[#C49A52]/10 text-[#D6B16E]' : isActive ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300' : isTrial ? 'border-amber-400/30 bg-amber-500/10 text-amber-200' : 'border-red-400/30 bg-red-500/10 text-red-200'}>{isLifetime ? 'مدى الحياة' : isActive ? 'نشط' : isTrial ? 'تجريبي' : 'موقوف / يحتاج مراجعة'}</Badge></div><p className="mt-1 truncate text-xs text-[#A99789]">{org.email || '—'} · {org.phone || '—'}</p><p className="mt-1 text-xs text-[#8E7C70]">{org.activity_type || 'نشاط غير محدد'} · تاريخ التسجيل {date(org.created_at)}</p><p className="mt-1 break-all text-[10px] text-[#74645B]">{org.id}</p></div>
               <div className="space-y-1 text-sm"><p className="flex items-center gap-2 text-[#D8C9B8]"><CalendarClock className="h-4 w-4 text-[#C49A52]"/> الانتهاء: {date(org.subscription_expires_at || org.trial_ends_at)}</p><p className="flex items-center gap-2 text-[#A99789]"><Wallet className="h-4 w-4"/> آخر دفعة: {org.latest_payment ? `${money(Number(org.latest_payment.amount))} ج.م` : 'لا توجد'}</p><p className="text-xs text-[#8E7C70]">الباقة: {org.latest_subscription?.plan_code === 'annual' ? 'سنوي' : org.latest_subscription?.plan_code === 'monthly' ? 'شهري' : 'غير مسجل'}</p></div>
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2"><Select value={plan} onValueChange={(value) => setPlan(value as 'monthly' | 'annual')}><SelectTrigger className="border-white/10 bg-[#1C1415] text-white"><SelectValue placeholder="الباقة"/></SelectTrigger><SelectContent><SelectItem value="monthly">شهري</SelectItem><SelectItem value="annual">سنوي</SelectItem></SelectContent></Select><Select value={paymentType} onValueChange={(value) => setPaymentType(value as 'activation' | 'renewal')}><SelectTrigger className="border-white/10 bg-[#1C1415] text-white"><SelectValue placeholder="نوع الدفع"/></SelectTrigger><SelectContent><SelectItem value="activation">تفعيل أول مرة</SelectItem><SelectItem value="renewal">تجديد</SelectItem></SelectContent></Select></div>
                 <div className="flex flex-wrap items-center gap-2"><Input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="مرجع تحويل فودافون كاش (اختياري)" className="min-w-0 flex-1 border-white/10 bg-[#100B0C] text-white placeholder:text-[#82736A]"/><Button onClick={() => void activate(org)} disabled={busyOrg === org.id} className="bg-[#9A2634] text-white hover:bg-[#B23845]">{busyOrg === org.id ? 'جارٍ...' : `تفعيل ${money(plan === 'annual' ? 3000 : paymentType === 'activation' ? 900 : 200)} ج.م`}</Button></div>
-                <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busyOrg === org.id} onClick={() => void setStatus(org, true)} className="border-red-400/25 bg-transparent text-red-200 hover:bg-red-500/10"><Ban className="ml-1 h-3.5 w-3.5"/> تعليق</Button><Button size="sm" variant="outline" disabled={busyOrg === org.id} onClick={() => void setStatus(org, false)} className="border-emerald-400/25 bg-transparent text-emerald-200 hover:bg-emerald-500/10"><CheckCircle2 className="ml-1 h-3.5 w-3.5"/> إعادة تفعيل</Button></div>
+                <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busyOrg === org.id} onClick={() => void setStatus(org, true)} className="border-red-400/25 bg-transparent text-red-200 hover:bg-red-500/10"><Ban className="ml-1 h-3.5 w-3.5"/> تعليق</Button><Button size="sm" variant="outline" disabled={busyOrg === org.id} onClick={() => void setStatus(org, false)} className="border-emerald-400/25 bg-transparent text-emerald-200 hover:bg-emerald-500/10"><CheckCircle2 className="ml-1 h-3.5 w-3.5"/> إعادة تفعيل</Button><Button size="sm" variant="outline" disabled={busyOrg === org.id || isLifetime} onClick={() => void grantLifetime(org)} className="border-[#C49A52]/40 bg-transparent text-[#D6B16E] hover:bg-[#C49A52]/10"><InfinityIcon className="ml-1 h-3.5 w-3.5"/> تفعيل مدى الحياة</Button></div>
               </div>
             </article>;
           })}</div>}

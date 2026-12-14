@@ -50,3 +50,8 @@ next-env.d.ts
 
 # IDE / editor state
 .idea/
+
+# Private working instructions, reports and handoff material (local only)
+/ChatGPT/
+/docs/
+/AGENTS.md

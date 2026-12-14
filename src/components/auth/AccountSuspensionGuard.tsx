@@ -74,10 +74,11 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
       let type: SuspensionType = 'trial_pending';
 
       const isTrial = (localOrg?.subscription_tier || 'trial') === 'trial';
+      const isLifetime = localOrg?.subscription_status === 'lifetime';
       const localExpiresAt = isTrial
         ? (localOrg?.trial_ends_at || localOrg?.subscription_expires_at)
         : localOrg?.subscription_expires_at;
-      const localIsExpired = !localExpiresAt || new Date(localExpiresAt) <= new Date();
+      const localIsExpired = !isLifetime && (!localExpiresAt || new Date(localExpiresAt) <= new Date());
       const localStatusBlocked = ['suspended', 'cancelled', 'past_due'].includes(localOrg?.subscription_status || '');
 
       if (localOrg && (localOrg.is_active === false || localStatusBlocked)) {
@@ -119,10 +120,11 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
             if (cloudOrg.subscription_tier) setSubTier(cloudOrg.subscription_tier);
 
             const cloudIsTrial = (cloudOrg.subscription_tier || 'trial') === 'trial';
+            const cloudIsLifetime = cloudOrg.subscription_status === 'lifetime';
             const effectiveExpiresAt = cloudIsTrial
               ? (cloudOrg.trial_ends_at || cloudOrg.subscription_expires_at)
               : cloudOrg.subscription_expires_at;
-            cloudIsExpired = !effectiveExpiresAt || new Date(effectiveExpiresAt) <= new Date();
+            cloudIsExpired = !cloudIsLifetime && (!effectiveExpiresAt || new Date(effectiveExpiresAt) <= new Date());
             cloudStatusBlocked = ['suspended', 'cancelled', 'past_due'].includes(cloudOrg.subscription_status || '');
 
             // Synchronize Dexie with cloud
