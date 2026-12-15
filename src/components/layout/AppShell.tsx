@@ -17,8 +17,10 @@ import { networkListener } from '@/core/sync/network_listener';
 import { restoreOrgTransportToken } from '@/core/supabase/supabase_client';
 import { ensureCleanLookupState } from '@/core/db/seed';
 import { AccountSuspensionGuard } from '@/components/auth/AccountSuspensionGuard';
+import { AuthRepository } from '@/modules/auth/auth_repository';
 
 import { MobileBottomNav } from './MobileBottomNav';
+import { ShieldCheck } from 'lucide-react';
 
 interface AppShellProps {
     title?: string;
@@ -103,11 +105,30 @@ export const AppShell: React.FC<AppShellProps> = ({
         }
     }, [isDark]);
 
+    const [identityChecked, setIdentityChecked] = useState(false);
+
     useEffect(() => {
         if (!mounted) return;
+        let active = true;
         if (!currentUser) {
             router.replace('/login');
+            setIdentityChecked(true);
+            return;
         }
+        setIdentityChecked(false);
+        // A platform administrator is not a tenant user, even if an old cached
+        // profile still contains an org_id. The server role table is authoritative.
+        void AuthRepository.isCurrentSessionPlatformAdmin().then((isPlatformAdmin) => {
+            if (!active) return;
+            if (isPlatformAdmin) router.replace('/platform-admin');
+            else if (!currentUser.org_id || currentUser.role === 'super_admin') router.replace('/login');
+            setIdentityChecked(true);
+        }).catch(() => {
+            if (!active) return;
+            if (!currentUser.org_id || currentUser.role === 'super_admin') router.replace('/login');
+            setIdentityChecked(true);
+        });
+        return () => { active = false; };
     }, [mounted, currentUser, router]);
 
     // Load tenant branding from the authenticated organization's local record.
@@ -221,7 +242,20 @@ export const AppShell: React.FC<AppShellProps> = ({
         window.dispatchEvent(new Event('falcon_theme_change'));
     };
 
-    if (!mounted || !currentUser) {
+    if (currentUser?.role === 'super_admin' && identityChecked) {
+        return (
+            <div className="grid h-[100dvh] place-items-center bg-[#120C0D] px-5 text-center text-[#F7F0E7]" dir="rtl">
+                <div className="max-w-md rounded-3xl border border-[#C49A52]/25 bg-[#1A1213] p-7 shadow-2xl">
+                    <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-[#C49A52]/10 text-[#D6B16E]"><ShieldCheck className="h-6 w-6"/></div>
+                    <h2 className="text-lg font-black">مساحة المنشآت غير متاحة لهذا الحساب</h2>
+                    <p className="mt-3 text-sm leading-7 text-[#C8B7A7]">حساب مسؤول المنصة يُستخدم من خلال لوحة إدارة Logixa المستقلة فقط.</p>
+                    <button onClick={() => router.replace('/platform-admin')} className="mt-5 rounded-xl bg-[#9A2634] px-5 py-3 text-sm font-bold text-white">فتح لوحة إدارة المنصة</button>
+                </div>
+            </div>
+        );
+    }
+
+    if (!mounted || !currentUser || !identityChecked) {
         return (
             <div className="flex h-[100dvh] min-h-[100dvh] w-full items-center justify-center bg-app">
                 <div className="flex flex-col items-center gap-3">

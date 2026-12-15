@@ -328,7 +328,15 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         const { db } = await import('@/core/db/app_database');
         const inv = await db.purchase_invoices.get(editInvoiceId);
         if (!inv || cancelled) return;
+        if (inv.org_id !== orgId || (branchId && inv.branch_id !== branchId)) {
+          toast.error('لا يمكن فتح فاتورة لا تتبع المنشأة أو الفرع المحدد.');
+          return;
+        }
         const invItems = await db.purchase_invoice_items.where('invoice_id').equals(editInvoiceId).toArray();
+        if (invItems.some((item) => !products.some((product) => product.id === item.product_id && product.org_id === orgId))) {
+          toast.error('تحتوي الفاتورة على أصناف غير متاحة ضمن المنشأة الحالية.');
+          return;
+        }
         if (cancelled) return;
         setSupplierId(inv.supplier_id || '');
         setWarehouseId(inv.warehouse_id || '');
@@ -338,7 +346,10 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         setCustomPaidAmount(String(inv.paid_amount || 0));
         setOriginalInvoiceTotal(Number(inv.total) || 0);
         setAdditionalDiscount(String(inv.discount_amount || 0));
-        setNotes(inv.notes || '');
+        const storedNotes = inv.notes || '';
+        const waitingReceipt = /حالة الاستلام:\s*(قيد الانتظار|معلق)/i.test(storedNotes);
+        setReceiptStatus(waitingReceipt ? 'pending' : 'received');
+        setNotes(storedNotes.replace(/\s*\|?\s*حالة الاستلام:\s*(تم الاستلام|قيد الانتظار|معلق)\s*/g, '').trim());
         setLines(invItems.map((it) => ({
           id: it.id,
           productId: it.product_id,
@@ -695,6 +706,9 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
 
       if (items.length === 0) throw new Error('أضف صنفاً واحداً على الأقل للفاتورة.');
 
+      if (!Number.isFinite(paidVal) || paidVal < 0 || paidVal > total + 0.005) {
+        throw new Error('قيمة المدفوع يجب أن تكون بين صفر وإجمالي الفاتورة.');
+      }
       const actualPaymentType = (paidVal >= total && total > 0) ? 'cash' : (paidVal <= 0) ? 'credit' : 'split';
 
       const invoice = editInvoiceId

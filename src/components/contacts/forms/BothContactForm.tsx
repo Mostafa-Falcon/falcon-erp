@@ -110,7 +110,7 @@ export function BothContactForm({ orgId, initial, onSaved }: BothContactFormProp
                     is_active: isActive,
                     notes: notes.trim() || undefined,
                     type: 'both',
-                });
+                }, orgId);
 
                 if (!updated) throw new Error('تعذر تحديث الحساب المزدوج');
                 toast.success(`تم تحديث بيانات الحساب"${updated.name}"بنجاح`);

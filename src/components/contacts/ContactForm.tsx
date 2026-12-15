@@ -87,7 +87,7 @@ export function ContactForm({ orgId, initial, presetType, onSaved }: ContactForm
                     credit_limit: Number(creditLimit) || 0,
                     is_active: isActive,
                     notes: notes.trim() || undefined,
-                });
+                }, orgId);
                 if (!updated) throw new Error('تعذر تحديث الجهة.');
                 onSaved(updated);
             } else {

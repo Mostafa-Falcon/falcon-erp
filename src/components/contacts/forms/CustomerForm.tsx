@@ -119,7 +119,7 @@ export function CustomerForm({ orgId, initial, onSaved }: CustomerFormProps) {
                     is_active: isActive,
                     notes: notes.trim() || undefined,
                     type: 'customer',
-                });
+                }, orgId);
 
                 if (!updated) throw new Error('تعذر تحديث بيانات العميل');
                 toast.success(`تم تحديث بيانات العميل"${updated.name}"بنجاح`);

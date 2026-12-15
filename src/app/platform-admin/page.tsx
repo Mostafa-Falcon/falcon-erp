@@ -184,10 +184,10 @@ export default function PlatformAdminPage() {
   return (
     <main dir="rtl" className="min-h-screen bg-[#100B0C] text-[#F7F0E7]">
       <header className="border-b border-[#C49A52]/20 bg-[#170F10]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
-          <div className="flex items-center gap-3">
-            <div className="grid h-11 w-11 place-items-center rounded-xl border border-[#C49A52]/40 bg-[#2A1719]"><ShieldCheck className="h-5 w-5 text-[#D6B16E]" /></div>
-            <div><h1 className="text-xl font-black">Logixa Platform Control</h1><p className="text-xs text-[#B9A89A]">إدارة حسابات ومنشآت Falcon ERP</p></div>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-5 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#C49A52]/40 bg-[#2A1719]"><ShieldCheck className="h-5 w-5 text-[#D6B16E]" /></div>
+            <div><h1 className="text-base font-black sm:text-xl">Logixa Platform Control</h1><p className="text-xs text-[#B9A89A]">إدارة حسابات ومنشآت Falcon ERP</p></div>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={() => void load()} disabled={loading} className="border-[#C49A52]/30 bg-transparent text-[#E8D7BD] hover:bg-[#2B1B1D]"><RefreshCw className={`ml-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> تحديث</Button>

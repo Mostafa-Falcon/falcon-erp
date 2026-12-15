@@ -6,9 +6,11 @@ import Link from 'next/link';
 import {
   ArrowLeft, Building2, Check, ChevronLeft, ShieldCheck, Store,
   Zap, WifiOff, BarChart3, ReceiptText, Boxes, Wallet, Users, MessageCircle,
-  Server, LockKeyhole, Timer, CreditCard, Sparkles, Play, Layers3, Share2, ThumbsUp
+  Server, LockKeyhole, Timer, CreditCard, Sparkles, Play, Layers3, Share2, ThumbsUp, Phone
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useRouter } from 'next/navigation';
+import { AuthRepository } from '@/modules/auth/auth_repository';
 
 type PublicSiteSettings = { displayed_user_count: number; facebook_page_url: string | null; public_likes_enabled: boolean };
 
@@ -26,12 +28,30 @@ const features = [
 ];
 
 export default function LandingPage() {
+  const router = useRouter();
+  const [checkingSession, setCheckingSession] = useState(true);
   const [publicSettings, setPublicSettings] = useState<PublicSiteSettings>({
     displayed_user_count: 0,
     facebook_page_url: null,
     public_likes_enabled: true,
   });
   const [shareFeedback, setShareFeedback] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const user = AuthRepository.getCurrentUser();
+    void AuthRepository.isCurrentSessionPlatformAdmin().then((isPlatformAdmin) => {
+      if (!active) return;
+      if (isPlatformAdmin) { router.replace('/platform-admin'); return; }
+      if (user && user.role !== 'super_admin') { router.replace('/dashboard'); return; }
+      setCheckingSession(false);
+    }).catch(() => {
+      if (!active) return;
+      if (user && user.role !== 'super_admin') { router.replace('/dashboard'); return; }
+      setCheckingSession(false);
+    });
+    return () => { active = false; };
+  }, [router]);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +82,14 @@ export default function LandingPage() {
     }
   };
 
+  const cachedUser = AuthRepository.getCurrentUser();
+  if (cachedUser?.role === 'super_admin' && !checkingSession) {
+    return <main className="falcon-public grid min-h-screen place-items-center bg-[#120C0D] px-5 text-[#F7F0E7]"><div className="max-w-md rounded-3xl border border-[#C49A52]/25 bg-[#1A1213] p-7 text-center shadow-2xl"><div className="mx-auto mb-4 h-10 w-10 rounded-xl border border-[#C49A52]/30 bg-[#C49A52]/10 p-2"><ShieldCheck className="h-full w-full text-[#D6B16E]"/></div><h1 className="text-xl font-black">تعذر التحقق من صلاحية المنصة</h1><p className="mt-3 text-sm leading-7 text-[#C8B7A7]">هذا الحساب لا يدخل إلى بيانات منشأة. تحقق من اتصال الإنترنت أو سجّل الدخول من بوابة إدارة Logixa.</p><button onClick={() => window.location.reload()} className="mt-5 rounded-xl bg-[#9A2634] px-5 py-3 text-sm font-bold text-white">إعادة التحقق</button></div></main>;
+  }
+  if (checkingSession || cachedUser) {
+    return <main className="falcon-public grid min-h-screen place-items-center bg-[#120C0D] text-[#F7F0E7]"><div className="text-center"><div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-[#C49A52] border-t-transparent"/><p className="text-sm font-bold">جارٍ التحقق من الجلسة وتوجيهك إلى مساحة عملك...</p></div></main>;
+  }
+
   return (
     <main className="falcon-public min-h-screen text-[#F7F0E7] overflow-x-hidden" dir="rtl">
       {/* Header */}
@@ -81,11 +109,12 @@ export default function LandingPage() {
             <a href="#industries" className="hover:text-[#F5DCA9]">مجالات العمل</a>
             <a href="#isolation" className="hover:text-[#F5DCA9]">الأمان والعزل</a>
             <a href="#pricing" className="hover:text-[#F5DCA9]">الأسعار</a>
+            <a href="#apps" className="hover:text-[#F5DCA9]">التطبيقات القادمة</a>
             <a href="#about" className="hover:text-[#F5DCA9]">عن الشركة</a>
           </nav>
-          <div className="flex items-center gap-2">
-            <Link href="/login"><Button variant="ghost" className="text-slate-200 hover:text-[#F5DCA9]">تسجيل الدخول</Button></Link>
-            <Link href="/register"><Button className="bg-[#9E2937] hover:bg-[#B63843]">ابدأ تجربتك</Button></Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link href="/login" className="px-2 text-xs font-bold text-[#D8C9B8] transition hover:text-[#F5DCA9] sm:px-3 sm:text-sm">دخول</Link>
+            <Link href="/register"><Button size="sm" className="bg-[#9E2937] px-3 text-xs hover:bg-[#B63843] sm:px-4 sm:text-sm"><span className="sm:hidden">ابدأ الآن</span><span className="hidden sm:inline">ابدأ تجربتك</span></Button></Link>
           </div>
         </div>
       </header>
@@ -311,6 +340,21 @@ export default function LandingPage() {
                 <MessageCircle className="h-5 w-5" /> فعّل حسابك عبر واتساب
               </Button>
             </a>
+          </div>
+        </div>
+      </section>
+
+      {/* Upcoming clients */}
+      <section id="apps" className="px-5 py-16">
+        <div className="mx-auto grid max-w-7xl gap-6 rounded-3xl border border-[#C49A52]/25 bg-gradient-to-bl from-[#2A1C1D]/90 via-[#211516]/90 to-[#151011] p-7 shadow-[0_25px_80px_rgba(0,0,0,.28)] sm:p-10 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#C49A52]/30 bg-[#C49A52]/10 px-3 py-1.5 text-xs font-bold text-[#E8C98C]"><Sparkles className="h-3.5 w-3.5"/> القادم من Falcon ERP</span>
+            <h2 className="mt-4 text-2xl font-black leading-tight sm:text-3xl">تجربتك تمتد معك… من المكتب إلى أي مكان</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-[#C8B7A7]">نعمل على تجهيز تطبيقات مخصصة للهاتف والكمبيوتر لتسهيل الوصول إلى أعمالك من الأجهزة المختلفة. سيتم الإعلان عن موعد الإتاحة والتفاصيل فور جاهزيتها.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-[#C49A52]/20 bg-black/20 p-5"><div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-[#9A2937]/20 text-[#E0BD79]"><Phone className="h-5 w-5"/></div><div className="font-black">تطبيق الهاتف</div><div className="mt-1 text-xs text-[#AFA092]">قريبًا</div></div>
+            <div className="rounded-2xl border border-[#C49A52]/20 bg-black/20 p-5"><div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-[#9A2937]/20 text-[#E0BD79]"><Server className="h-5 w-5"/></div><div className="font-black">برنامج الكمبيوتر</div><div className="mt-1 text-xs text-[#AFA092]">قريبًا</div></div>
           </div>
         </div>
       </section>

@@ -1174,6 +1174,9 @@ exception when others then
 end;
 $$;
 
+-- PostgreSQL grants EXECUTE to PUBLIC by default on creation; close that path
+-- for this destructive financial RPC before granting it to authenticated users.
+revoke all on function public.falcon_update_purchase_invoice(uuid, uuid, integer, uuid, jsonb) from public, anon;
 GRANT EXECUTE ON FUNCTION public.falcon_update_purchase_invoice(uuid, uuid, integer, uuid, jsonb)
   TO authenticated;
 
@@ -1330,7 +1333,9 @@ begin
 end;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.falcon_backfill_sales_journal(uuid) TO authenticated, anon;
+-- Migration 27 revoked client access to this journal backfill; do not reopen it.
+revoke all on function public.falcon_backfill_sales_journal(uuid) from public, anon, authenticated;
+grant execute on function public.falcon_backfill_sales_journal(uuid) to service_role;
 
 COMMENT ON COLUMN public.product_units.conversion_factor IS
   'Per-level packaging multiplier: one previous-level unit contains this many units of the current level.';

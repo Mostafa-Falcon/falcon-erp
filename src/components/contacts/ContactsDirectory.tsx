@@ -183,9 +183,9 @@ function DirectoryContent({ kind }: { kind: DirectoryKind }) {
       setDetailLoading(true);
       try {
         const { db } = await import('@/core/db/app_database');
-        const contact = await ContactsRepository.getById(detailId);
+        const contact = await ContactsRepository.getById(detailId, orgId);
         if (contact && contact.org_id === orgId) {
-          const stmt = await ContactsRepository.getStatement(detailId);
+          const stmt = await ContactsRepository.getStatement(detailId, orgId);
           setStatement(stmt);
           let inv: typeof invoices = [];
           if ((kind === 'customer' || kind === 'supplier') && (contact.type === kind || contact.type === 'both')) {
@@ -692,10 +692,7 @@ function DirectoryContent({ kind }: { kind: DirectoryKind }) {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => {
-                                const baseUrl = kind === 'both' ? '/contacts/both' : kind === 'customer' ? '/contacts/customers' : '/contacts/suppliers';
-                                router.push(`${baseUrl}?id=${c.id}`);
-                              }}
+                              onClick={() => router.push(`/contacts/${c.id}`)}
                               className="w-8 h-8 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10"
                               title="كشف حساب المعاملات"
                             >
@@ -714,7 +711,7 @@ function DirectoryContent({ kind }: { kind: DirectoryKind }) {
                               variant="ghost"
                               size="icon"
                               onClick={async () => {
-                                await ContactsRepository.setActive(c.id, !c.is_active);
+                                await ContactsRepository.setActive(c.id, !c.is_active, orgId);
                                 await loadData();
                               }}
                               className={cn(

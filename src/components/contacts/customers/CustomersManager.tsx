@@ -136,7 +136,7 @@ export function CustomersManager() {
     // Toggle Active Status
     const handleToggleActive = async (c: Contact) => {
         try {
-            await ContactsRepository.setActive(c.id, !c.is_active);
+            await ContactsRepository.setActive(c.id, !c.is_active, orgId);
             toast.success(c.is_active ? `تم تعطيل العميل: ${c.name}` : `تم تفعيل العميل: ${c.name}`);
             await loadCustomers();
         } catch {

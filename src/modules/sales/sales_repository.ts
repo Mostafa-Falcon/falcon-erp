@@ -332,6 +332,27 @@ export class SalesRepository {
         }
       }
 
+      const creator = await db.users.get(params.userId);
+      if (!creator || creator.org_id !== params.orgId || !creator.is_active) throw new Error('مستخدم العملية غير صالح أو لا يتبع المنشأة الحالية.');
+      if (creator.branch_id && creator.branch_id !== params.branchId && !['owner', 'admin'].includes(creator.role)) throw new Error('لا يمكنك إنشاء فاتورة على فرع آخر.');
+      const warehouse = await db.warehouses.get(params.warehouseId);
+      if (!warehouse || warehouse.org_id !== params.orgId || !warehouse.is_active || (warehouse.branch_id && warehouse.branch_id !== params.branchId)) throw new Error('المخزن المحدد غير صالح أو لا يتبع فرع العملية.');
+      if (params.customerId) {
+        const customer = await db.contacts.get(params.customerId);
+        if (!customer || customer.org_id !== params.orgId || !customer.is_active || !['customer', 'both'].includes(customer.type)) throw new Error('العميل المحدد غير صالح أو لا يتبع المنشأة الحالية.');
+      }
+      const productIds = [...new Set(params.items.map((item) => item.productId))];
+      const productRows = await db.products.where('id').anyOf(productIds).toArray();
+      if (productRows.length !== productIds.length || productRows.some((product) => product.org_id !== params.orgId || !product.is_active)) throw new Error('توجد أصناف غير صالحة أو لا تتبع المنشأة الحالية.');
+      const unitIds = [...new Set(params.items.map((item) => item.unitId))];
+      const unitRows = await db.units.where('id').anyOf(unitIds).toArray();
+      if (unitRows.length !== unitIds.length || unitRows.some((unit) => unit.org_id !== params.orgId)) throw new Error('توجد وحدات قياس غير صالحة أو لا تتبع المنشأة الحالية.');
+      if (params.items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.conversionFactor) || item.conversionFactor <= 0 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0 || !Number.isFinite(item.discountAmount || 0) || (item.discountAmount || 0) < 0 || (item.discountAmount || 0) > item.quantity * item.unitPrice || !Number.isFinite(Number(item.taxRate || 0)) || Number(item.taxRate || 0) < 0 || Number(item.taxRate || 0) > 100)) throw new Error('توجد كمية أو معامل تحويل أو سعر أو خصم أو ضريبة غير صالحة.');
+      if (params.treasuryId) {
+        const treasury = await db.treasuries.get(params.treasuryId);
+        if (!treasury || treasury.org_id !== params.orgId || !treasury.is_active) throw new Error('الخزينة المحددة غير صالحة أو لا تتبع المنشأة الحالية.');
+      }
+
       // Pre-generate item ids ONCE. The online RPC path embeds them in the payload
       // and stores them server-side; if the response is then lost and the offline
       // path runs instead, the queued local items carry the SAME ids, so the sync
@@ -383,13 +404,19 @@ export class SalesRepository {
         };
       });
 
+      if (params.discountPercent !== undefined && (!Number.isFinite(params.discountPercent) || params.discountPercent < 0 || params.discountPercent > 100)) throw new Error('نسبة خصم المبيعات يجب أن تكون بين صفر و100%.');
+      if (params.discountAmount !== undefined && (!Number.isFinite(params.discountAmount) || params.discountAmount < 0)) {
+        throw new Error('قيمة خصم المبيعات غير صالحة.');
+      }
       const headerDiscount =
         params.discountPercent !== undefined && params.discountPercent > 0
           ? roundMoney((roundMoney(subtotal) * params.discountPercent) / 100)
           : roundMoney(params.discountAmount || 0);
 
       const totalDiscount = roundMoney(totalItemDiscount + headerDiscount);
+      if (!Number.isFinite(totalDiscount) || totalDiscount < 0 || totalDiscount > roundMoney(subtotal)) throw new Error('إجمالي الخصم غير صالح أو يتجاوز صافي قيمة البنود قبل الضريبة.');
       const shipping = roundMoney(params.shippingFee || 0);
+      if (!Number.isFinite(shipping) || shipping < 0) throw new Error('رسوم الشحن غير صالحة.');
       const finalTotal = roundMoney(Math.max(0, roundMoney(subtotal) - totalDiscount + roundMoney(totalTax) + shipping));
 
       let cashAmt = 0;
@@ -405,7 +432,11 @@ export class SalesRepository {
       }
 
       const paid = roundMoney(cashAmt + cardAmt);
+      if (cashAmt < 0 || cardAmt < 0 || paid > finalTotal + 0.005) throw new Error('مبالغ السداد غير صالحة أو تتجاوز إجمالي الفاتورة.');
+      if (params.paymentType === 'split' && (paid <= 0 || paid >= finalTotal)) throw new Error('السداد المختلط يجب أن يكون أكبر من صفر وأقل من إجمالي الفاتورة.');
+      if (cashAmt > 0 && !params.treasuryId) throw new Error('حدد الخزينة قبل تسجيل المبلغ النقدي.');
       const remaining = roundMoney(Math.max(0, finalTotal - paid));
+      if (remaining > 0 && !params.customerId) throw new Error('لا يمكن تسجيل مديونية أو بيع آجل دون تحديد عميل.');
 
       const invoice: SalesInvoice = {
         id: invoiceId,
@@ -536,31 +567,32 @@ export class SalesRepository {
           for (const item of invoiceItems) {
             await SyncQueueManager.enqueue('sales_invoice_items', item.id, 'insert', item);
           }
+
+          // Local/offline sale and its journal are one atomic operation. Never
+          // return a completed invoice if the accounting entry could not post.
+          const cogsAmount = roundMoney(
+            invoiceItems.reduce((sum, item) => sum + item.quantity * item.unit_cost, 0)
+          );
+          if (finalTotal > 0 || cogsAmount > 0) {
+            await AccountingRepository.postSalesInvoice({
+              orgId: params.orgId,
+              branchId: params.branchId,
+              invoiceId,
+              invoiceNumber,
+              date: now,
+              netRevenue: roundMoney(subtotal - totalDiscount),
+              taxAmount: roundMoney(totalTax),
+              shipping,
+              cashPaid: cashAmt,
+              cardPaid: cardAmt,
+              creditAmount: remaining,
+              cogs: cogsAmount,
+              treasuryId: params.treasuryId,
+              userId: params.userId,
+            });
+          }
         }
       );
-
-      // The offline path has no server-side RPC, so it must post its own journal
-      // (the online path posts it inside falcon_create_sales_invoice).
-      try {
-        await AccountingRepository.postSalesInvoice({
-          orgId: params.orgId,
-          branchId: params.branchId,
-          invoiceId,
-          invoiceNumber,
-          date: now,
-          netRevenue: roundMoney(subtotal - totalDiscount),
-          taxAmount: roundMoney(totalTax),
-          shipping,
-          cashPaid: cashAmt,
-          cardPaid: cardAmt,
-          creditAmount: remaining,
-          cogs: roundMoney(invoiceItems.reduce((sum, item) => sum + item.quantity * item.unit_cost, 0)),
-          treasuryId: params.treasuryId,
-          userId: params.userId,
-        });
-      } catch (accountingError) {
-        console.warn('[Accounting] Failed to post sales invoice:', accountingError);
-      }
 
       return invoice;
     })();
@@ -1314,6 +1346,39 @@ export class SalesRepository {
  }): Promise<SalesInvoice> {
  const existing = await db.sales_invoices.get(params.invoiceId);
  if (!existing) throw new Error('فاتورة المبيعات غير موجودة');
+ const editor = await db.users.get(params.userId);
+ if (!editor || editor.org_id !== existing.org_id || !editor.is_active) {
+ throw new Error('لا تملك صلاحية تعديل فاتورة خارج منشأتك أو بحساب غير نشط.');
+ }
+ if (!['owner', 'admin', 'manager', 'accountant'].includes(editor.role)) {
+ throw new Error('صلاحية تعديل فواتير المبيعات غير متاحة لدور المستخدم الحالي.');
+ }
+ if (editor.branch_id && editor.branch_id !== existing.branch_id && !['owner', 'admin'].includes(editor.role)) {
+ throw new Error('لا يمكنك تعديل فاتورة تابعة لفرع آخر.');
+ }
+ const targetCustomerId = params.customerId !== undefined ? params.customerId : existing.customer_id;
+ if (targetCustomerId) {
+ const customer = await db.contacts.get(targetCustomerId);
+ if (!customer || customer.org_id !== existing.org_id || !customer.is_active || !['customer', 'both'].includes(customer.type)) {
+ throw new Error('العميل المحدد غير صالح أو لا يتبع المنشأة الحالية.');
+ }
+ }
+ if (params.items && params.items.length === 0) throw new Error('لا يمكن حفظ فاتورة مبيعات بدون بنود.');
+ if (params.items?.length) {
+ if (params.items.some((line) => !Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isFinite(line.conversionFactor) || line.conversionFactor <= 0 || !Number.isFinite(line.unitPrice) || line.unitPrice < 0 || !Number.isFinite(line.unitCost) || line.unitCost < 0 || !Number.isFinite(line.discountAmount) || line.discountAmount < 0 || !Number.isFinite(line.taxRate) || line.taxRate < 0 || line.taxRate > 100 || line.discountAmount > line.quantity * line.unitPrice)) {
+ throw new Error('توجد كمية أو معامل تحويل أو سعر أو خصم أو ضريبة غير صالحة في بنود الفاتورة.');
+ }
+ const productIds = [...new Set(params.items.map((line) => line.productId))];
+ const products = await db.products.where('id').anyOf(productIds).toArray();
+ if (products.length !== productIds.length || products.some((product) => product.org_id !== existing.org_id || !product.is_active)) {
+ throw new Error('توجد أصناف غير موجودة أو غير نشطة أو لا تتبع المنشأة الحالية.');
+ }
+ const unitIds = [...new Set(params.items.map((line) => line.unitId))];
+ const units = await db.units.where('id').anyOf(unitIds).toArray();
+ if (units.length !== unitIds.length || units.some((unit) => unit.org_id !== existing.org_id)) {
+ throw new Error('توجد وحدات قياس غير صالحة أو لا تتبع المنشأة الحالية.');
+ }
+ }
  if (existing.is_deleted || existing.status ==='cancelled') {
  throw new Error('لا يمكن تعديل فاتورة ملغاة أو محذوفة');
  }
@@ -1378,18 +1443,24 @@ export class SalesRepository {
  finalTotal = roundMoney(Math.max(0, subtotal - totalDiscount + totalTax));
  }
 
+ if (!Number.isFinite(totalDiscount) || totalDiscount < 0 || totalDiscount > subtotal) {
+ throw new Error('إجمالي الخصم غير صالح أو يتجاوز صافي قيمة البنود قبل الضريبة.');
+ }
+ if (params.discountAmount !== undefined && (!Number.isFinite(params.discountAmount) || params.discountAmount < 0)) throw new Error('قيمة خصم المبيعات غير صالحة.');
  const payType = params.paymentType || existing.payment_type;
  let cashPaid = 0;
  let cardPaid = 0;
 
  // Shipping: carry the existing charge unless a new value is provided.
  const shipping = params.shippingFee !== undefined ? roundMoney(params.shippingFee) : existing.shipping_fee || 0;
+ if (!Number.isFinite(shipping) || shipping < 0) throw new Error('رسوم الشحن غير صالحة.');
  if (params.items && params.items.length > 0) {
  // Item totals above exclude shipping -> add it on top.
  finalTotal = roundMoney(finalTotal + shipping);
  } else {
- // Reuse the stored total but re-slice shipping out so it is never double-counted.
- finalTotal = roundMoney(Math.max(0, existing.total - (existing.shipping_fee || 0) + shipping));
+ // Recalculate from persisted subtotal/discount/tax; do not silently ignore a
+ // header discount change when the caller edits only payment or notes.
+ finalTotal = roundMoney(Math.max(0, subtotal - totalDiscount + totalTax + shipping));
  }
 
  if (payType ==='cash') {
@@ -1401,12 +1472,22 @@ export class SalesRepository {
  cardPaid = params.cardAmount !== undefined ? roundMoney(params.cardAmount) : existing.card_amount;
  }
 
- const totalPaid = cashPaid + cardPaid;
- const remainingAmount = Math.max(0, finalTotal - totalPaid);
+ const totalPaid = roundMoney(cashPaid + cardPaid);
+ if (!Number.isFinite(totalPaid) || cashPaid < 0 || cardPaid < 0 || totalPaid > finalTotal + 0.005) {
+ throw new Error('المبالغ النقدية أو البنكية تتجاوز إجمالي الفاتورة أو تحتوي على قيمة غير صالحة.');
+ }
+ if (payType === 'split' && (totalPaid <= 0 || totalPaid >= finalTotal)) {
+ throw new Error('السداد المختلط يجب أن يكون أكبر من صفر وأقل من إجمالي الفاتورة.');
+ }
+ if (cashPaid > 0 && !existing.treasury_id) {
+ throw new Error('لا يمكن تعديل الفاتورة إلى سداد نقدي دون خزينة مرتبطة بها.');
+ }
+ const remainingAmount = roundMoney(Math.max(0, finalTotal - totalPaid));
+ if (remainingAmount > 0 && !targetCustomerId) throw new Error('لا يمكن ترك رصيد آجل دون تحديد عميل مسؤول عن المديونية.');
 
  const updatedInvoice: SalesInvoice = {
  ...existing,
- customer_id: params.customerId !== undefined ? params.customerId : existing.customer_id,
+ customer_id: targetCustomerId || null,
  subtotal: roundMoney(subtotal),
  discount_amount: roundMoney(totalDiscount),
  tax_amount: roundMoney(totalTax),
@@ -1496,18 +1577,22 @@ export class SalesRepository {
  await TreasuryRepository.adjustBalance(existing.treasury_id, cashDiff);
  }
 
- // 3. Adjust customer balance
+ // 3. Reverse the old customer's receivable, then apply the edited receivable
+ // to the selected customer. This also handles changing the customer on edit.
  const oldRemaining = existing.remaining_amount || 0;
  const remainingDiff = remainingAmount - oldRemaining;
- if (existing.customer_id && remainingDiff !== 0) {
+ if (existing.customer_id && oldRemaining > 0) {
  await ContactsRepository.adjustBalance({
- orgId: existing.org_id,
- contactId: existing.customer_id,
- referenceType:'sale_invoice',
- referenceId: existing.id,
- debit: remainingDiff > 0 ? remainingDiff : 0,
- credit: remainingDiff < 0 ? -remainingDiff : 0,
- notes:`تعديل مديونية فاتورة مبيعات #${existing.invoice_number}`,
+ orgId: existing.org_id, contactId: existing.customer_id, referenceType:'sale_invoice',
+ referenceId: existing.id, debit: 0, credit: oldRemaining,
+ notes:`عكس مديونية العميل السابقة عند تعديل فاتورة #${existing.invoice_number}`,
+ });
+ }
+ if (targetCustomerId && remainingAmount > 0) {
+ await ContactsRepository.adjustBalance({
+ orgId: existing.org_id, contactId: targetCustomerId, referenceType:'sale_invoice',
+ referenceId: existing.id, debit: remainingAmount, credit: 0,
+ notes:`مديونية العميل بعد تعديل فاتورة #${existing.invoice_number}`,
  });
  }
 

@@ -130,7 +130,7 @@ export function SupplierForm({ orgId, initial, onSaved }: SupplierFormProps) {
                     is_active: isActive,
                     notes: combinedNotes || undefined,
                     type: 'supplier',
-                });
+                }, orgId);
 
                 if (!updated) throw new Error('تعذر تحديث بيانات المورد');
                 toast.success(`تم تحديث بيانات المورد"${updated.name}"بنجاح`);

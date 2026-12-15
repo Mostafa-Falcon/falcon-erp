@@ -13,6 +13,10 @@ import type { User, Organization, Branch } from '@/types';
 
 export class AuthRepository {
 	private static readonly SESSION_STORAGE_KEY = 'falcon_erp_active_user';
+	// Marks that the current browser session was authenticated as a platform
+	// operator. It is only set after a server-verified platform-admin check.
+	private static readonly PLATFORM_MODE_KEY = 'falcon_platform_admin_mode';
+	private static readonly PLATFORM_CLEAN_KEY = 'falcon_platform_admin_cleaned';
 
 	/**
 	 * Fast offline login via PIN Code (crucial for retail & cashiers)
@@ -27,6 +31,9 @@ export class AuthRepository {
 			.first();
 
 		if (user) {
+			if (this.isPlatformAdminMode()) {
+				throw new Error('حساب مسؤول المنصة لا يدخل إلى بيانات المنشآت. استخدم بوابة إدارة Logixa.');
+			}
 			// 1. Verify that organization and user are active
 			const org = await db.organizations.get(user.org_id);
 			if (org && org.is_active === false) {
@@ -57,6 +64,9 @@ export class AuthRepository {
 				});
 
 				if (!error && data?.success && data.user) {
+					// PIN login is tenant-only. A verified platform session must use
+					// the guarded password flow instead of any cached local profile.
+					if (this.isPlatformAdminMode()) return null;
 					await this.bootstrapDeviceFromCloud(
 						data.user,
 						data.organization,
@@ -233,6 +243,8 @@ export class AuthRepository {
 		email: string,
 		password: string
 	): Promise<{ user: User | null; error?: string }> {
+		// A tenant sign-in always clears any previous platform-operator mode.
+		this.clearPlatformAdminMode();
 		const cleanIdentifier = email.trim().toLowerCase();
 		const cleanPassword = password.trim();
 
@@ -247,6 +259,11 @@ export class AuthRepository {
 				)
 				.first();
 
+			// Only a server-verified platform-admin session is blocked here.
+			// A tenant owner may legitimately hold the local role `super_admin`.
+			if (this.isPlatformAdminMode()) {
+				return { user: null, error: 'حساب مسؤول المنصة يتطلب تحققًا مباشرًا عبر الإنترنت، ولا يمكن فتح مساحة منشأة محلية.' };
+			}
 			// If user exists locally and password/PIN matches local record
 			if (localUser && localUser.pin_code_hash === cleanPassword) {
 				const org = await db.organizations.get(localUser.org_id);
@@ -293,6 +310,9 @@ export class AuthRepository {
 					});
 
 					if (!error && data?.success && data.user) {
+						if (this.isPlatformAdminMode()) {
+							return { user: null, error: 'حساب مسؤول المنصة لا يمكنه الدخول إلى مساحة المنشآت. استخدم بوابة إدارة Logixa.' };
+						}
 						await this.bootstrapDeviceFromCloud(
 							data.user,
 							data.organization,
@@ -370,6 +390,10 @@ export class AuthRepository {
 						}
 
 						if (cloudUser) {
+							if (this.isPlatformAdminMode()) {
+								await supabase.auth.signOut().catch(() => {});
+								return { user: null, error: 'حساب مسؤول المنصة لا يمكنه الدخول إلى مساحة المنشآت.' };
+							}
 							if (cloudUser.is_active === false) {
 								await supabase.auth.signOut().catch(() => {});
 								return { user: null, error: 'تم إيقاف هذا المستخدم من قبل إدارة المنظومة.' };
@@ -616,6 +640,109 @@ export class AuthRepository {
 		}
 	}
 
+	/**
+	 * Attempts a platform-admin sign-in before provisioning/loading any tenant data.
+	 * The platform role is verified server-side against platform_admins; a local
+	 * `super_admin` label or cached tenant user is never sufficient.
+	 */
+	public static async loginAsPlatformAdmin(email: string, password: string): Promise<boolean> {
+		if (!networkListener.getStatus() || !isSupabaseConfigured()) return false;
+		try {
+			const { data, error } = await supabase.auth.signInWithPassword({
+				email: email.trim().toLowerCase(),
+				password: password.trim(),
+			});
+			if (error || !data.session?.access_token) return false;
+			const response = await fetch('/api/platform-admin/access', {
+				method: 'GET',
+				cache: 'no-store',
+				headers: { Authorization: `Bearer ${data.session.access_token}` },
+			});
+			if (!response.ok) return false;
+			const result = await response.json() as { isPlatformAdmin?: boolean };
+			const verified = result.isPlatformAdmin === true;
+			if (verified) {
+				await this.clearTenantLocalData();
+				this.setPlatformAdminMode();
+			} else this.clearPlatformAdminMode();
+			return verified;
+		} catch (error) {
+			console.warn('[AuthRepository] Platform admin preflight failed:', error);
+			this.clearPlatformAdminMode();
+			return false;
+		}
+	}
+
+	/** Checks the active Supabase identity without trusting the local tenant profile. */
+	public static async isCurrentSessionPlatformAdmin(): Promise<boolean> {
+		try {
+			const { data } = await supabase.auth.getSession();
+			const token = data.session?.access_token;
+			// Offline with no JWT: keep the last verified mode instead of
+			// silently dropping the operator back into a tenant workspace.
+			if (!token) return this.isPlatformAdminMode();
+			const response = await fetch('/api/platform-admin/access', {
+				method: 'GET', cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
+			});
+			if (!response.ok) {
+				this.clearPlatformAdminMode();
+				return false;
+			}
+			const result = await response.json() as { isPlatformAdmin?: boolean };
+			const verified = result.isPlatformAdmin === true;
+			if (verified) {
+				await this.clearTenantLocalData();
+				this.setPlatformAdminMode();
+			} else this.clearPlatformAdminMode();
+			return verified;
+		} catch {
+			return false;
+		}
+	}
+
+	public static isPlatformAdminMode(): boolean {
+		if (typeof window === 'undefined') return false;
+		return window.localStorage.getItem(this.PLATFORM_MODE_KEY) === '1';
+	}
+
+	private static setPlatformAdminMode(): void {
+		if (typeof window === 'undefined') return;
+		window.localStorage.setItem(this.PLATFORM_MODE_KEY, '1');
+	}
+
+	public static clearPlatformAdminMode(): void {
+		if (typeof window === 'undefined') return;
+		window.localStorage.removeItem(this.PLATFORM_MODE_KEY);
+		window.localStorage.removeItem(this.PLATFORM_CLEAN_KEY);
+	}
+
+	/**
+	 * A verified platform operator must never inherit a tenant workspace from
+	 * this browser. Outbox items are preserved if any exist; tenant session
+	 * keys and the transport token are always removed.
+	 */
+	private static async clearTenantLocalData(): Promise<void> {
+		if (typeof window === 'undefined') return;
+		if (window.localStorage.getItem(this.PLATFORM_CLEAN_KEY) === '1') return;
+		try {
+			const pending = await db.sync_queue.count();
+			if (pending > 0) {
+				console.warn('[AuthRepository] Tenant Dexie data kept: pending outbox items exist.');
+			} else {
+				await Promise.all(db.tables.map((table) => table.clear()));
+			}
+		} catch (err) {
+			console.warn('[AuthRepository] Tenant Dexie cleanup skipped:', err);
+		}
+		window.localStorage.removeItem(this.SESSION_STORAGE_KEY);
+		window.localStorage.removeItem('falcon_active_branch_id');
+		setOrgTransportToken(null);
+		for (const key of Object.keys(window.localStorage)) {
+			if (key.includes('_draft_')) window.localStorage.removeItem(key);
+		}
+		window.localStorage.setItem(this.PLATFORM_CLEAN_KEY, '1');
+	}
+
 	public static getCurrentUser(): User | null {
 		if (typeof window === 'undefined') return null;
 		const raw = localStorage.getItem(this.SESSION_STORAGE_KEY);
@@ -650,6 +777,8 @@ export class AuthRepository {
 		// 3. حذف الجلسة والملفات المؤقتة والتسجيل السحابي
 		if (typeof window !== 'undefined') {
 			localStorage.removeItem(this.SESSION_STORAGE_KEY);
+			localStorage.removeItem(this.PLATFORM_MODE_KEY);
+			localStorage.removeItem(this.PLATFORM_CLEAN_KEY);
 			localStorage.removeItem('falcon_active_branch_id');
 			// Stale drafts must never be restored into a NEW invoice form after
 			// re-login — that turns an attempted edit into a duplicate document.

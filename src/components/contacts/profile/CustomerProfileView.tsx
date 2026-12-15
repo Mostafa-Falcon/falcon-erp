@@ -6,6 +6,7 @@ import { ContactsRepository } from '@/modules/contacts/contacts_repository';
 import { formatNumber } from '@/lib/format';
 import type { Contact, ContactTransaction, SalesInvoice, FinancialVoucher, Treasury } from '@/types';
 import { toast } from 'sonner';
+import { useSessionStore } from '@/core/state/useSessionStore';
 
 // Profile Modular Subcomponents
 import { ProfileHeader } from './ProfileHeader';
@@ -30,6 +31,8 @@ export function CustomerProfileView({
     onBack,
     onCustomerUpdated,
 }: CustomerProfileViewProps) {
+    const { currentUser } = useSessionStore();
+    const activeOrgId = currentUser?.org_id || '';
     const [customer, setCustomer] = useState<Contact | null>(null);
     const [activeTab, setActiveTab] = useState<ProfileTabId>('profile');
     const [loading, setLoading] = useState(true);
@@ -51,17 +54,17 @@ export function CustomerProfileView({
     const loadData = async () => {
         try {
             setLoading(true);
-            const c = await ContactsRepository.getById(customerId);
-            if (!c) {
-                toast.error('لم يتم العثور على العميل');
+            const c = await ContactsRepository.getById(customerId, activeOrgId);
+            if (!c || !activeOrgId || c.org_id !== activeOrgId) {
+                toast.error('جهة الاتصال غير موجودة أو غير متاحة لهذه المنشأة');
                 onBack();
                 return;
             }
             setCustomer(c);
 
             // 1. Transactions
-            const txs = await ContactsRepository.getStatement(customerId);
-            setTransactions(txs as any);
+            const txs = await ContactsRepository.getStatement(customerId, activeOrgId);
+            setTransactions(txs.filter((tx) => tx.org_id === activeOrgId) as any);
 
             // 2. Sales Invoices (Active / Non-deleted only)
             const allInvs = await db.sales_invoices
@@ -70,7 +73,7 @@ export function CustomerProfileView({
                 .reverse()
                 .sortBy('invoice_date');
 
-            const activeInvs = allInvs.filter((i) => !i.is_deleted && i.status !== 'cancelled');
+            const activeInvs = allInvs.filter((i) => i.org_id === activeOrgId && !i.is_deleted && i.status !== 'cancelled');
             setSalesInvoices(activeInvs);
 
             // 3. Purchased Items (Active / Non-deleted invoices only)
@@ -121,7 +124,7 @@ export function CustomerProfileView({
 
     useEffect(() => {
         loadData();
-    }, [customerId]);
+    }, [customerId, activeOrgId]);
 
     // Financial Stats
     const stats = useMemo(() => {
@@ -200,7 +203,7 @@ export function CustomerProfileView({
     const handleToggleActive = async () => {
         if (!customer) return;
         try {
-            await ContactsRepository.setActive(customer.id, !customer.is_active);
+            await ContactsRepository.setActive(customer.id, !customer.is_active, activeOrgId);
             toast.success(customer.is_active ? 'تم تعطيل حساب العميل' : 'تم تفعيل حساب العميل');
             await loadData();
             if (onCustomerUpdated) onCustomerUpdated();

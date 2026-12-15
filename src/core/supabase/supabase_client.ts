@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from'@supabase/supabase-js';
 
-const DEFAULT_SUPABASE_URL = 'https://ztcbzzojfzzpthwcszau.supabase.co';
-const DEFAULT_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp0Y2J6em9qZnp6cHRod2NzemF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1OTAwOTgsImV4cCI6MjExMDE2NjA5OH0.rVh3xtaIVQ4oqKnhu6tpNxSIXl3GOADZ55Zbg3hdVsc';
+const DEFAULT_SUPABASE_URL = 'https://placeholder-erp-tenant.supabase.co';
+const DEFAULT_ANON_KEY = 'placeholder-anon-key';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DEFAULT_ANON_KEY;

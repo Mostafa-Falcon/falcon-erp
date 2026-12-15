@@ -72,13 +72,13 @@ export class OwnerLoanRepository {
 		}
 
 		const lender = await db.contacts.get(params.lenderId);
-		if (!lender || lender.org_id !== params.orgId) {
-			throw new Error('جهة الإقراض (المُقرض) غير موجودة.');
+		if (!lender || lender.org_id !== params.orgId || lender.type !== 'lender' || !lender.is_active) {
+			throw new Error('جهة الإقراض يجب أن تكون جهة نشطة من نوع «قارض» داخل المنشأة الحالية.');
 		}
 		if (params.payeeContactId) {
 			const payee = await db.contacts.get(params.payeeContactId);
-			if (!payee || payee.org_id !== params.orgId) {
-				throw new Error('الجهة المدفوع لها مباشرةً غير موجودة.');
+			if (!payee || payee.org_id !== params.orgId || !payee.is_active || !['supplier', 'both'].includes(payee.type)) {
+				throw new Error('الجهة المدفوع لها مباشرةً يجب أن تكون موردًا نشطًا داخل المنشأة الحالية.');
 			}
 		}
 		let treasury: Treasury | undefined;
@@ -93,6 +93,12 @@ export class OwnerLoanRepository {
 			params.ownerContactId ?? (withdrawal > 0 ? (await this.findOwnerContact(params.orgId))?.id ?? null : null);
 		if (withdrawal > 0 && !ownerContactId) {
 			throw new Error('لا توجد جهة بنوع «صاحب المنشأة» لتسجيل السحب. أنشئ جهة من نوع صاحب المنشأة أولًا.');
+		}
+		if (ownerContactId) {
+			const ownerContact = await db.contacts.get(ownerContactId);
+			if (!ownerContact || ownerContact.org_id !== params.orgId || ownerContact.type !== 'owner' || !ownerContact.is_active) {
+				throw new Error('جهة صاحب المنشأة المحددة غير صالحة أو لا تتبع المنشأة الحالية.');
+			}
 		}
 
 		// Existing organizations receive the two new native accounts without

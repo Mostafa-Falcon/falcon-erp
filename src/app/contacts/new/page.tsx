@@ -11,6 +11,7 @@ import type { Contact, ContactType } from '@/types';
 import { CustomerForm } from '@/components/contacts/forms/CustomerForm';
 import { SupplierForm } from '@/components/contacts/forms/SupplierForm';
 import { BothContactForm } from '@/components/contacts/forms/BothContactForm';
+import { FinancialContactForm } from '@/components/contacts/forms/FinancialContactForm';
 
 function NewContactRouter() {
     const router = useRouter();
@@ -27,7 +28,7 @@ function NewContactRouter() {
         if (!editId || !orgId) return;
         const load = async () => {
             try {
-                const c = await ContactsRepository.getById(editId);
+                const c = await ContactsRepository.getById(editId, orgId);
                 if (c && c.org_id === orgId) {
                     setContact(c);
                 }
@@ -61,6 +62,17 @@ function NewContactRouter() {
                 subtitle="إدارة بيانات شركة التوريد ومسؤولي المبيعات وشروط السداد"
             >
                 <SupplierForm orgId={orgId} initial={contact} />
+            </AppShell>
+        );
+    }
+
+    if (resolvedType === 'lender' || resolvedType === 'borrower') {
+        return (
+            <AppShell
+                title={contact ? `تعديل بيانات ${resolvedType === 'lender' ? 'القارض' : 'المقترض'}: ${contact.name}` : `إضافة ${resolvedType === 'lender' ? 'قارض' : 'مقترض'} جديد`}
+                subtitle={resolvedType === 'lender' ? 'إدارة الأشخاص والجهات التي أقرضت المنشأة أموالًا' : 'إدارة الأشخاص والجهات التي أقرضتها المنشأة أموالًا'}
+            >
+                <FinancialContactForm orgId={orgId} kind={resolvedType} initial={contact} />
             </AppShell>
         );
     }

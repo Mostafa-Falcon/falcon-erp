@@ -112,6 +112,26 @@ export class PurchasesRepository {
  }
  }
 
+ const creator = await db.users.get(params.userId);
+ if (!creator || creator.org_id !== params.orgId || !creator.is_active) throw new Error('مستخدم العملية غير صالح أو لا يتبع المنشأة الحالية.');
+ if (!['owner', 'admin', 'manager', 'accountant'].includes(creator.role)) throw new Error('صلاحية إنشاء فواتير المشتريات غير متاحة لدور المستخدم الحالي.');
+ if (creator.branch_id && creator.branch_id !== params.branchId && !['owner', 'admin'].includes(creator.role)) throw new Error('لا يمكنك إنشاء فاتورة على فرع آخر.');
+ const supplier = await db.contacts.get(params.supplierId);
+ if (!supplier || supplier.org_id !== params.orgId || !supplier.is_active || !['supplier', 'both'].includes(supplier.type)) throw new Error('المورد المحدد غير صالح أو لا يتبع المنشأة الحالية.');
+ const warehouse = await db.warehouses.get(params.warehouseId);
+ if (!warehouse || warehouse.org_id !== params.orgId || !warehouse.is_active || (warehouse.branch_id && warehouse.branch_id !== params.branchId)) throw new Error('المخزن المحدد غير صالح أو لا يتبع فرع العملية.');
+ const productIds = [...new Set(params.items.map((item) => item.productId))];
+ const productRows = await db.products.where('id').anyOf(productIds).toArray();
+ if (productRows.length !== productIds.length || productRows.some((product) => product.org_id !== params.orgId || !product.is_active)) throw new Error('توجد أصناف غير صالحة أو لا تتبع المنشأة الحالية.');
+ const unitIds = [...new Set(params.items.map((item) => item.unitId))];
+ const unitRows = await db.units.where('id').anyOf(unitIds).toArray();
+ if (unitRows.length !== unitIds.length || unitRows.some((unit) => unit.org_id !== params.orgId)) throw new Error('توجد وحدات قياس غير صالحة أو لا تتبع المنشأة الحالية.');
+ if (params.items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.conversionFactor) || item.conversionFactor <= 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0 || !Number.isFinite(item.taxRate || 0) || (item.taxRate || 0) < 0 || (item.taxRate || 0) > 100)) throw new Error('توجد كمية أو معامل تحويل أو تكلفة أو ضريبة غير صالحة.');
+ if (params.treasuryId) {
+ const treasury = await db.treasuries.get(params.treasuryId);
+ if (!treasury || treasury.org_id !== params.orgId || !treasury.is_active) throw new Error('الخزينة المحددة غير صالحة أو لا تتبع المنشأة الحالية.');
+ }
+
  const now = new Date().toISOString();
  const invoiceId = uuidv4();
  const systemInvoiceNumber = await DocumentNumberService.nextPurchaseInvoiceNumber(params.orgId, params.branchId);
@@ -147,13 +167,20 @@ export class PurchasesRepository {
  };
  });
 
+ if (params.discountPercent !== undefined && (!Number.isFinite(params.discountPercent) || params.discountPercent < 0 || params.discountPercent > 100)) throw new Error('نسبة خصم المشتريات يجب أن تكون بين صفر و100%.');
+ if (params.discountAmount !== undefined && (!Number.isFinite(params.discountAmount) || params.discountAmount < 0)) throw new Error('قيمة خصم المشتريات غير صالحة.');
  const discount =
  params.discountPercent !== undefined && params.discountPercent > 0
  ? roundMoney((roundMoney(subtotal) * params.discountPercent) / 100)
  : roundMoney(params.discountAmount || 0);
+ if (!Number.isFinite(discount) || discount < 0 || discount > roundMoney(subtotal)) throw new Error('خصم فاتورة المشتريات غير صالح أو يتجاوز صافي قيمة البنود قبل الضريبة.');
  const finalTotal = roundMoney(Math.max(0, roundMoney(subtotal) - discount + roundMoney(totalTax)));
 
  const paid = params.paymentType ==='cash'? finalTotal : roundMoney(params.paidAmount || 0);
+ if (!Number.isFinite(paid) || paid < 0 || paid > finalTotal + 0.005) throw new Error('المبلغ المدفوع غير صالح أو يتجاوز إجمالي الفاتورة.');
+ if (params.paymentType === 'credit' && paid !== 0) throw new Error('الفاتورة الآجلة لا يمكن أن تحتوي على مبلغ مدفوع.');
+ if (params.paymentType === 'split' && (paid <= 0 || paid >= finalTotal)) throw new Error('السداد الجزئي يجب أن يكون أكبر من صفر وأقل من إجمالي الفاتورة.');
+ if (paid > 0 && !params.treasuryId) throw new Error('حدد الخزينة التي سيتم تسجيل المبلغ المدفوع عليها.');
  const remaining = roundMoney(Math.max(0, finalTotal - paid));
 
  const invoice: PurchaseInvoice = {
@@ -195,8 +222,13 @@ export class PurchasesRepository {
  db.units,
  db.app_settings,
  db.treasuries,
+ db.cashier_shifts,
+ db.financial_vouchers,
  db.contacts,
  db.contact_transactions,
+ db.journal_entries,
+ db.journal_entry_lines,
+ db.accounts,
  db.sync_queue,
  ],
  async () => {
@@ -274,15 +306,14 @@ export class PurchasesRepository {
  notes:`فاتورة مشتريات رقم ${systemInvoiceNumber} (المورد: ${params.supplierInvoiceNumber})`,
  });
  }
- }
- );
 
- // 4b. سند صرف Document-only — الخصم حصل فوق في adjustBalance، والسند نفسه
- // بيتسجّل على الورديّة المفتوحة عشان شاشة الإقفال تحسبه (بدون خصم تاني).
+ // Voucher and journal posting are part of the same local transaction as stock,
+ // treasury and supplier balances. A failed accounting post must roll back the
+ // invoice instead of returning a successful document with missing ledger data.
  if (paid > 0 && params.treasuryId) {
- try {
  const shiftId = await this.findOpenShiftId(params.orgId, params.treasuryId);
- await TreasuryRepository.registerVoucherOnly({
+ const voucherNo = await DocumentNumberService.nextVoucherNumber(params.orgId, params.branchId);
+ await TreasuryRepository.registerVoucherOnlyInline({
  orgId: params.orgId,
  branchId: params.branchId,
  type: 'payment',
@@ -292,15 +323,12 @@ export class PurchasesRepository {
  amount: paid,
  description: `سداد نقدي فاتورة مشتريات ${systemInvoiceNumber}`,
  referenceNo: systemInvoiceNumber,
+ voucherNo,
  userId: params.userId,
  });
- } catch (err) {
- console.warn('[Purchases] Failed to register purchase payment voucher:', err);
- }
  }
 
- // 5. Post double-entry journal entry
- try {
+ if (finalTotal > 0) {
  await AccountingRepository.postPurchaseInvoice({
  orgId: params.orgId,
  branchId: params.branchId,
@@ -314,9 +342,9 @@ export class PurchasesRepository {
  treasuryId: params.treasuryId,
  userId: params.userId,
  });
- } catch (accountingError) {
- console.warn('[Accounting] Failed to post purchase invoice:', accountingError);
  }
+ }
+ );
 
  return invoice;
  }
@@ -453,6 +481,9 @@ export class PurchasesRepository {
  db.financial_vouchers,
  db.contacts,
  db.contact_transactions,
+ db.journal_entries,
+ db.journal_entry_lines,
+ db.accounts,
  db.sync_queue,
  ],
  async () => {
@@ -506,11 +537,9 @@ export class PurchasesRepository {
  notes:`إلغاء مديونية فاتورة مشتريات ${invoice.system_invoice_number}`,
  });
  }
- }
- );
 
- // 5. Reverse the invoice journal entry
- try {
+ // Reverse the ledger entry before committing the stock/treasury reversal.
+ // If the journal reversal fails, Dexie rolls back the entire cancellation.
  await AccountingRepository.reverseDocument(
  invoice.org_id,
 'purchase_invoice',
@@ -518,9 +547,8 @@ export class PurchasesRepository {
  params.reason ||'إلغاء فاتورة مشتريات',
  params.userId
  );
- } catch (accountingError) {
- console.warn('[Accounting] Failed to reverse purchase invoice:', accountingError);
  }
+ );
 
  return updatedInvoice;
  }
@@ -569,6 +597,50 @@ export class PurchasesRepository {
  }): Promise<PurchaseInvoice> {
  const invoice = await db.purchase_invoices.get(params.invoiceId);
  if (!invoice) throw new Error('الفاتورة غير موجودة.');
+ const editor = await db.users.get(params.userId);
+ if (!editor || editor.org_id !== invoice.org_id || !editor.is_active) {
+ throw new Error('لا تملك صلاحية تعديل فاتورة خارج منشأتك أو بحساب غير نشط.');
+ }
+ if (!['owner', 'admin', 'manager', 'accountant'].includes(editor.role)) {
+ throw new Error('صلاحية تعديل فواتير المشتريات غير متاحة لدور المستخدم الحالي.');
+ }
+ if (editor.branch_id && editor.branch_id !== invoice.branch_id && !['owner', 'admin'].includes(editor.role)) {
+ throw new Error('لا يمكنك تعديل فاتورة مشتريات تابعة لفرع آخر.');
+ }
+ const supplier = await db.contacts.get(params.supplierId);
+ if (!supplier || supplier.org_id !== invoice.org_id || !supplier.is_active || !['supplier', 'both'].includes(supplier.type)) {
+ throw new Error('المورد المحدد غير صالح أو لا يتبع المنشأة الحالية.');
+ }
+ const warehouse = await db.warehouses.get(params.warehouseId);
+ if (!warehouse || warehouse.org_id !== invoice.org_id || !warehouse.is_active) {
+ throw new Error('المخزن المحدد غير صالح أو لا يتبع المنشأة الحالية.');
+ }
+ if (warehouse.branch_id && invoice.branch_id && warehouse.branch_id !== invoice.branch_id) {
+ throw new Error('لا يمكن نقل فاتورة مشتريات إلى مخزن تابع لفرع آخر أثناء التعديل.');
+ }
+ if (params.treasuryId) {
+ const treasury = await db.treasuries.get(params.treasuryId);
+ if (!treasury || treasury.org_id !== invoice.org_id || !treasury.is_active) {
+ throw new Error('الخزينة المحددة غير صالحة أو لا تتبع المنشأة الحالية.');
+ }
+ }
+ if (!params.items?.length) throw new Error('يجب أن تحتوي الفاتورة على صنف واحد على الأقل.');
+ if (params.items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.conversionFactor) || item.conversionFactor <= 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0 || !Number.isFinite(item.taxRate || 0) || (item.taxRate || 0) < 0 || (item.taxRate || 0) > 100)) {
+ throw new Error('توجد كمية أو وحدة تحويل أو تكلفة أو ضريبة غير صالحة في بنود الفاتورة.');
+ }
+ const productIds = [...new Set(params.items.map((item) => item.productId))];
+ const products = await db.products.where('id').anyOf(productIds).toArray();
+ if (products.length !== productIds.length || products.some((product) => product.org_id !== invoice.org_id || !product.is_active)) {
+ throw new Error('توجد أصناف غير موجودة أو غير نشطة أو لا تتبع المنشأة الحالية.');
+ }
+ const unitIds = [...new Set(params.items.map((item) => item.unitId))];
+ const units = await db.units.where('id').anyOf(unitIds).toArray();
+ if (units.length !== unitIds.length || units.some((unit) => unit.org_id !== invoice.org_id)) {
+ throw new Error('توجد وحدات قياس غير صالحة أو لا تتبع المنشأة الحالية.');
+ }
+ if (params.paidAmount !== undefined && (!Number.isFinite(params.paidAmount) || params.paidAmount < 0)) {
+ throw new Error('قيمة المدفوع غير صالحة.');
+ }
  if (invoice.is_deleted || invoice.status === 'cancelled') {
  throw new Error('لا يمكن تعديل فاتورة ملغاة أو مؤرشفة.');
  }
@@ -586,6 +658,12 @@ export class PurchasesRepository {
  await AccountingRepository.ensureDefaultChartOfAccounts(invoice.org_id);
 
  // Recompute totals from the edited lines (same math as createPurchaseInvoice)
+ if (params.discountPercent !== undefined && (!Number.isFinite(params.discountPercent) || params.discountPercent < 0 || params.discountPercent > 100)) {
+ throw new Error('نسبة خصم المشتريات يجب أن تكون بين صفر و100%.');
+ }
+ if (params.discountAmount !== undefined && (!Number.isFinite(params.discountAmount) || params.discountAmount < 0)) {
+ throw new Error('قيمة خصم المشتريات غير صالحة.');
+ }
  let subtotal = 0, totalTax = 0;
  const newItems: PurchaseInvoiceItem[] = params.items.map((item) => {
  const lineCost = roundMoney(item.quantity * item.unitCost);
@@ -613,8 +691,16 @@ export class PurchasesRepository {
  const discount = params.discountPercent && params.discountPercent > 0
  ? roundMoney((roundMoney(subtotal) * params.discountPercent) / 100)
  : roundMoney(params.discountAmount || 0);
+ if (!Number.isFinite(discount) || discount < 0 || discount > roundMoney(subtotal)) {
+ throw new Error('الخصم غير صالح أو يتجاوز صافي قيمة البنود قبل الضريبة.');
+ }
  const finalTotal = roundMoney(Math.max(0, roundMoney(subtotal) - discount + roundMoney(totalTax)));
- const paid = params.paymentType === 'cash' ? finalTotal : roundMoney(params.paidAmount || 0);
+ const requestedPaid = params.paymentType === 'cash' ? finalTotal : roundMoney(params.paidAmount || 0);
+ if (requestedPaid > finalTotal) throw new Error('المبلغ المدفوع أكبر من إجمالي الفاتورة.');
+ if (params.paymentType === 'credit' && requestedPaid !== 0) throw new Error('الفاتورة الآجلة لا يمكن أن تحتوي على مبلغ مدفوع.');
+ if (params.paymentType === 'split' && (requestedPaid <= 0 || requestedPaid >= finalTotal)) throw new Error('السداد الجزئي يجب أن يكون أكبر من صفر وأقل من إجمالي الفاتورة.');
+ const paid = requestedPaid;
+ if (paid > 0 && !params.treasuryId) throw new Error('حدد الخزينة التي سيتم تسجيل المبلغ المدفوع عليها.');
  const remaining = roundMoney(Math.max(0, finalTotal - paid));
  const newShiftId = paid > 0 && params.treasuryId
  ? await this.findOpenShiftId(invoice.org_id, params.treasuryId)

@@ -20,16 +20,18 @@ export class ContactsRepository {
  /**
  * Find contact by ID
  */
- public static async getById(id: string): Promise<Contact | undefined> {
- return await db.contacts.get(id);
+ public static async getById(id: string, orgId: string): Promise<Contact | undefined> {
+ const contact = await db.contacts.get(id);
+ return contact?.org_id === orgId ? contact : undefined;
  }
 
  /**
  * Update contact fields (excluding balance, which only changes via adjustBalance)
  */
- public static async updateContact(id: string, updates: Partial<Contact>): Promise<Contact | null> {
+ public static async updateContact(id: string, updates: Partial<Contact>, orgId: string): Promise<Contact | null> {
  const existing = await db.contacts.get(id);
- if (!existing) return null;
+ if (!existing || existing.org_id !== orgId) throw new Error('جهة الاتصال غير موجودة أو لا تتبع المنشأة الحالية.');
+ if (updates.org_id && updates.org_id !== orgId) throw new Error('لا يمكن نقل جهة الاتصال إلى منشأة أخرى.');
 
  const now = new Date().toISOString();
  const updated: Contact = {
@@ -52,8 +54,8 @@ export class ContactsRepository {
  /**
  * Soft-delete (deactivate) or re-activate a contact
  */
- public static async setActive(id: string, isActive: boolean): Promise<Contact | null> {
- return await ContactsRepository.updateContact(id, { is_active: isActive });
+ public static async setActive(id: string, isActive: boolean, orgId: string): Promise<Contact | null> {
+ return await ContactsRepository.updateContact(id, { is_active: isActive }, orgId);
  }
 
  /**
@@ -63,6 +65,7 @@ export class ContactsRepository {
  data: Omit<Contact,'id'|'current_balance'|'created_at'|'updated_at'|'sync_status'>,
  openingBalance = 0
  ): Promise<Contact> {
+ if (!data.org_id || !data.name.trim() || !Number.isFinite(openingBalance)) throw new Error('بيانات جهة الاتصال أو رصيدها الافتتاحي غير صالح.');
  const now = new Date().toISOString();
  const contactId = uuidv4();
 
@@ -115,7 +118,10 @@ export class ContactsRepository {
  notes?: string;
  }): Promise<number> {
  const contact = await db.contacts.get(params.contactId);
- if (!contact) throw new Error('جهة التعامل غير موجودة');
+ if (!contact || contact.org_id !== params.orgId) throw new Error('جهة التعامل غير موجودة أو لا تتبع المنشأة الحالية.');
+ if (!Number.isFinite(params.debit) || !Number.isFinite(params.credit) || params.debit < 0 || params.credit < 0 || (params.debit > 0 && params.credit > 0)) {
+ throw new Error('قيمة المدين أو الدائن غير صالحة؛ أدخل طرفًا واحدًا فقط بقيمة موجبة أو صفر.');
+ }
 
  const now = new Date().toISOString();
  // Balance calculation: positive = debit (owed to us), negative = credit (we owe)
@@ -158,10 +164,11 @@ export class ContactsRepository {
  /**
  * Get ledger/account statement for a contact
  */
- public static async getStatement(contactId: string): Promise<ContactTransaction[]> {
+ public static async getStatement(contactId: string, orgId: string): Promise<ContactTransaction[]> {
  return await db.contact_transactions
  .where('contact_id')
  .equals(contactId)
+ .and((transaction) => transaction.org_id === orgId)
  .sortBy('created_at');
  }
 }

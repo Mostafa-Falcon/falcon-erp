@@ -72,12 +72,22 @@ export default function LoginPage() {
 
     // If already authenticated, redirect to home and prevent returning to login
     useEffect(() => {
+        let active = true;
         const storedUser = AuthRepository.getCurrentUser();
-        if (storedUser || currentUser) {
-            router.replace('/dashboard');
-        } else {
-            setIsCheckingAuth(false);
-        }
+        void AuthRepository.isCurrentSessionPlatformAdmin().then((isPlatformAdmin) => {
+            if (!active) return;
+            if (isPlatformAdmin) {
+                router.replace('/platform-admin');
+                return;
+            }
+            if (storedUser || currentUser) router.replace('/dashboard');
+            else setIsCheckingAuth(false);
+        }).catch(() => {
+            if (!active) return;
+            if (storedUser || currentUser) router.replace('/dashboard');
+            else setIsCheckingAuth(false);
+        });
+        return () => { active = false; };
     }, [currentUser, router]);
 
     const handleLogin = async (e: React.FormEvent) => {
@@ -85,6 +95,12 @@ export default function LoginPage() {
         setIsLoading(true);
 
         try {
+            // Platform admins must be routed before tenant login can seed or expose tenant data.
+            if (email.includes('@') && await AuthRepository.loginAsPlatformAdmin(email, password)) {
+                router.replace('/platform-admin');
+                return;
+            }
+
             // 1. PIN or Quick code login (especially for cashiers)
             if (/^\d{4,6}$/.test(password) && !email.includes('@')) {
                 const userByPin = await AuthRepository.loginWithPin(password);
@@ -112,6 +128,21 @@ export default function LoginPage() {
             setIsLoading(false);
         }
     };
+
+    const cachedPlatformOperator = currentUser?.role === 'super_admin' || AuthRepository.getCurrentUser()?.role === 'super_admin';
+
+    if (cachedPlatformOperator && !isCheckingAuth && !isLoading) {
+        return (
+            <div className="grid min-h-[100dvh] place-items-center bg-[#120C0D] px-5 text-center text-[#F7F0E7]" dir="rtl">
+                <div className="max-w-md rounded-3xl border border-[#C49A52]/25 bg-[#1A1213] p-7 shadow-2xl">
+                    <ShieldCheck className="mx-auto mb-4 h-10 w-10 text-[#D6B16E]"/>
+                    <h1 className="text-xl font-black">حساب مسؤول المنصة</h1>
+                    <p className="mt-3 text-sm leading-7 text-[#C8B7A7]">هذا الحساب لا يفتح مساحة بيانات منشأة. يلزم اتصال مباشر للتحقق من صلاحية إدارة منصة Logixa.</p>
+                    <Button className="mt-5 bg-[#9A2634] hover:bg-[#B23845]" onClick={() => window.location.reload()}>إعادة التحقق</Button>
+                </div>
+            </div>
+        );
+    }
 
     if (isCheckingAuth || currentUser || isLoading) {
         return (
