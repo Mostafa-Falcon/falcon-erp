@@ -68,6 +68,8 @@ export async function GET(request: Request) {
     const orgIds = (organizations || []).map((org) => org.id);
     let subscriptions: Record<string, unknown>[] = [];
     let payments: Record<string, unknown>[] = [];
+    let tenantUsers: Record<string, unknown>[] = [];
+    let branches: Record<string, unknown>[] = [];
     const publicSettingsPromise = context.admin.from('platform_public_settings')
       .select('displayed_user_count, facebook_page_url, public_likes_enabled, updated_at')
       .eq('id', 1).maybeSingle();
@@ -75,7 +77,7 @@ export async function GET(request: Request) {
       .select('id, actor_user_id, action, org_id, details, created_at')
       .order('created_at', { ascending: false }).limit(30);
     if (orgIds.length) {
-      const [subscriptionResult, paymentResult] = await Promise.all([
+      const [subscriptionResult, paymentResult, userResult, branchResult] = await Promise.all([
         context.admin.from('organization_subscriptions')
           .select('id, org_id, plan_code, payment_type, period_start, period_end, status, activation_fee, renewal_amount, created_at')
           .in('org_id', orgIds)
@@ -84,11 +86,21 @@ export async function GET(request: Request) {
           .select('id, org_id, subscription_id, amount, payment_method, payment_reference, received_at')
           .in('org_id', orgIds)
           .order('received_at', { ascending: false }),
+        context.admin.from('users')
+          .select('id, org_id, full_name, email, phone, role, is_active')
+          .in('org_id', orgIds),
+        context.admin.from('branches')
+          .select('id, org_id, name, is_main, is_active')
+          .in('org_id', orgIds),
       ]);
       if (subscriptionResult.error) throw subscriptionResult.error;
       if (paymentResult.error) throw paymentResult.error;
+      if (userResult.error) throw userResult.error;
+      if (branchResult.error) throw branchResult.error;
       subscriptions = subscriptionResult.data || [];
       payments = paymentResult.data || [];
+      tenantUsers = userResult.data || [];
+      branches = branchResult.data || [];
     }
 
     const latestByOrg = new Map<string, Record<string, unknown>>();
@@ -105,11 +117,22 @@ export async function GET(request: Request) {
     const [publicSettingsResult, auditResult] = await Promise.all([publicSettingsPromise, auditResultPromise]);
     if (auditResult.error) throw auditResult.error;
 
-    const rows = (organizations || []).map((org) => ({
-      ...org,
-      latest_subscription: latestByOrg.get(org.id) || null,
-      latest_payment: paymentByOrg.get(org.id) || null,
-    }));
+    const rows = (organizations || []).map((org) => {
+      const orgUsers = tenantUsers.filter((user) => user.org_id === org.id);
+      const orgBranches = branches.filter((branch) => branch.org_id === org.id);
+      const owner = orgUsers.find((user) => user.role === 'owner' && user.is_active !== false) || orgUsers.find((user) => user.role === 'owner') || null;
+      return {
+        ...org,
+        owner: owner ? { id: owner.id, full_name: owner.full_name, email: owner.email, phone: owner.phone } : null,
+        users_count: orgUsers.length,
+        active_users_count: orgUsers.filter((user) => user.is_active !== false).length,
+        branches_count: orgBranches.length,
+        active_branches_count: orgBranches.filter((branch) => branch.is_active !== false).length,
+        branches: orgBranches,
+        latest_subscription: latestByOrg.get(org.id) || null,
+        latest_payment: paymentByOrg.get(org.id) || null,
+      };
+    });
 
     return NextResponse.json({
       organizations: rows,
