@@ -137,14 +137,20 @@ export const AppShell: React.FC<AppShellProps> = ({
         if (!mounted || !currentUser) return;
         let active = true;
         let warned = false;
+        let misses = 0;
         const checkSession = async () => {
             if (!active || !networkListener.getStatus()) return;
+            // Offline/PIN-only sign-ins never had a Supabase session to expire.
+            if (!AuthRepository.isSupabaseSessionExpected()) return;
             const { data } = await supabase.auth.getSession();
-            if (data.session || !active) return;
+            if (data.session) { misses = 0; return; }
+            // Do not react to the transient gap immediately after sign-in.
+            misses += 1;
+            if (misses < 2 || !active) return;
             try {
-                // This syncs first, refuses to discard an unsynced outbox, and
-                // clears Dexie/identity only when it is safe to do so.
-                await AuthRepository.logout();
+                // Store logout clears the in-memory user too; AuthRepository
+                // syncs first and refuses to discard an unsynced outbox.
+                await useSessionStore.getState().logout();
                 router.replace('/login');
             } catch (error) {
                 if (!warned) {
@@ -153,7 +159,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                 }
             }
         };
-        void checkSession();
         const timer = window.setInterval(() => { void checkSession(); }, 60000);
         const onFocus = () => { void checkSession(); };
         window.addEventListener('focus', onFocus);

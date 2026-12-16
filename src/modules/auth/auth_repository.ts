@@ -17,6 +17,9 @@ export class AuthRepository {
 	// operator. It is only set after a server-verified platform-admin check.
 	private static readonly PLATFORM_MODE_KEY = 'falcon_platform_admin_mode';
 	private static readonly PLATFORM_CLEAN_KEY = 'falcon_platform_admin_cleaned';
+	// Set only after a real Supabase Auth session was established. Offline/PIN-only
+	// sessions must never be logged out by the online session watchdog.
+	private static readonly SUPABASE_SESSION_EXPECTED_KEY = 'falcon_supabase_session_expected';
 
 	/**
 	 * Fast offline login via PIN Code (crucial for retail & cashiers)
@@ -161,6 +164,7 @@ export class AuthRepository {
 		try {
 			const { data: existing } = await supabase.auth.getSession();
 			if (existing?.session?.user?.email?.toLowerCase() === targetEmail) {
+				window.localStorage.setItem(this.SUPABASE_SESSION_EXPECTED_KEY, '1');
 				await this.ensureOrgInAuthMetadata(existing.session.user, password);
 				return;
 			}
@@ -176,6 +180,7 @@ export class AuthRepository {
 				return;
 			}
 
+			window.localStorage.setItem(this.SUPABASE_SESSION_EXPECTED_KEY, '1');
 			await this.ensureOrgInAuthMetadata(data.session.user, password);
 		} catch (err) {
 			console.warn('[AuthRepository] Supabase session establish error:', err);
@@ -717,6 +722,11 @@ export class AuthRepository {
 		}
 	}
 
+	public static isSupabaseSessionExpected(): boolean {
+		if (typeof window === 'undefined') return false;
+		return window.localStorage.getItem(this.SUPABASE_SESSION_EXPECTED_KEY) === '1';
+	}
+
 	public static isPlatformAdminMode(): boolean {
 		if (typeof window === 'undefined') return false;
 		return window.localStorage.getItem(this.PLATFORM_MODE_KEY) === '1';
@@ -821,6 +831,7 @@ export class AuthRepository {
 		localStorage.removeItem(this.SESSION_STORAGE_KEY);
 		localStorage.removeItem(this.PLATFORM_MODE_KEY);
 		localStorage.removeItem(this.PLATFORM_CLEAN_KEY);
+		localStorage.removeItem(this.SUPABASE_SESSION_EXPECTED_KEY);
 		localStorage.removeItem('falcon_active_branch_id');
 		for (const key of Object.keys(localStorage)) {
 			if (key.includes('_draft_')) localStorage.removeItem(key);
