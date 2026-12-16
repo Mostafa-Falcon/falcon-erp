@@ -81,6 +81,7 @@ export function PosRecentOperationsModal({
  const [invoices, setInvoices] = useState<SalesInvoice[]>([]);
  const [isLoading, setIsLoading] = useState(false);
  const [searchQuery, setSearchQuery] = useState('');
+ const [showCancelled, setShowCancelled] = useState(false);
 
   // Selected invoice for action submodals
   const [selectedForReturn, setSelectedForReturn] = useState<SalesInvoice | null>(null);
@@ -201,14 +202,18 @@ export function PosRecentOperationsModal({
  // Filtered list
  const filteredInvoices = useMemo(() => {
  const q = searchQuery.trim().toLowerCase();
- if (!q) return invoices;
+ // Cancelled invoices are audit records, not live operations. They are hidden
+ // by default so a cancelled credit + its cancelled cash replacement do not
+ // look like duplicate returns; the toggle keeps the audit trail accessible.
+ const active = showCancelled ? invoices : invoices.filter((inv) => !inv.is_deleted && inv.status !=='cancelled');
+ if (!q) return active;
 
- return invoices.filter((inv) => {
+ return active.filter((inv) => {
  const invNum = (inv.invoice_number ||'').toLowerCase();
  const custName = (inv.customer_id ? customersMap[inv.customer_id] ||'':'عميل نقدي').toLowerCase();
  return invNum.includes(q) || custName.includes(q);
  });
- }, [invoices, searchQuery, customersMap]);
+ }, [invoices, searchQuery, customersMap, showCancelled]);
 
  return (
  <>
@@ -246,7 +251,7 @@ export function PosRecentOperationsModal({
  إجمالي العمليات:
  </span>
  <span className="font-mono font-black text-sm px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
- {invoices.length} فاتورة
+ {filteredInvoices.length} فاتورة
  </span>
  </div>
  </DialogHeader>
@@ -262,6 +267,15 @@ export function PosRecentOperationsModal({
  className="h-10 pr-9 pl-4 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 focus-visible:ring-blue-500"
  />
  </div>
+ <Button
+ type="button"
+ variant={showCancelled ? 'default' : 'outline'}
+ size="sm"
+ onClick={() => setShowCancelled((v) => !v)}
+ className="h-10 text-xs font-bold whitespace-nowrap"
+ >
+ {showCancelled ? 'إخفاء الملغاة' : 'عرض الملغاة'}
+ </Button>
  </div>
 
  {/* 3. Invoices List View */}

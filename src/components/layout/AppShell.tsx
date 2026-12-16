@@ -14,7 +14,7 @@ import { PullSyncService } from '@/core/sync/pull_sync_service';
 import { createReconcileController } from '@/core/sync/reconcile_controller';
 import { notifyCloudDataChanged } from '@/core/sync/sync_events';
 import { networkListener } from '@/core/sync/network_listener';
-import { restoreOrgTransportToken } from '@/core/supabase/supabase_client';
+import { restoreOrgTransportToken, supabase } from '@/core/supabase/supabase_client';
 import { ensureCleanLookupState } from '@/core/db/seed';
 import { AccountSuspensionGuard } from '@/components/auth/AccountSuspensionGuard';
 import { AuthRepository } from '@/modules/auth/auth_repository';
@@ -129,6 +129,35 @@ export const AppShell: React.FC<AppShellProps> = ({
             setIdentityChecked(true);
         });
         return () => { active = false; };
+    }, [mounted, currentUser, router]);
+
+    // An expired/absent Supabase session must not leave a tenant workspace open.
+    // Offline devices stay usable; we only enforce this when online.
+    useEffect(() => {
+        if (!mounted || !currentUser) return;
+        let active = true;
+        let warned = false;
+        const checkSession = async () => {
+            if (!active || !networkListener.getStatus()) return;
+            const { data } = await supabase.auth.getSession();
+            if (data.session || !active) return;
+            try {
+                // This syncs first, refuses to discard an unsynced outbox, and
+                // clears Dexie/identity only when it is safe to do so.
+                await AuthRepository.logout();
+                router.replace('/login');
+            } catch (error) {
+                if (!warned) {
+                    warned = true;
+                    console.warn('[AppShell] Session expired but local cleanup was deferred:', error);
+                }
+            }
+        };
+        void checkSession();
+        const timer = window.setInterval(() => { void checkSession(); }, 60000);
+        const onFocus = () => { void checkSession(); };
+        window.addEventListener('focus', onFocus);
+        return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
     }, [mounted, currentUser, router]);
 
     // Load tenant branding from the authenticated organization's local record.

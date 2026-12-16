@@ -50,6 +50,18 @@ export function CloseShiftPageView() {
  const [treasuries, setTreasuries] = useState<Treasury[]>([]);
  const [activeTab, setActiveTab] = useState<'financial_audit'|'physical_audit'|'top_products'>('financial_audit');
  const [isLoadingPage, setIsLoadingPage] = useState(true);
+ const [pendingSync, setPendingSync] = useState(0);
+
+ useEffect(() => {
+ let mounted = true;
+ const check = async () => {
+ const count = await db.sync_queue.count();
+ if (mounted) setPendingSync(count);
+ };
+ void check();
+ const timer = window.setInterval(() => { void check(); }, 10000);
+ return () => { mounted = false; window.clearInterval(timer); };
+ }, []);
 
  // Operational records for active shift
  const [invoices, setInvoices] = useState<SalesInvoice[]>([]);
@@ -387,6 +399,13 @@ export function CloseShiftPageView() {
  onSelectShift={(s) => setActiveShift(s)}
  onPrint={() => window.print()}
  />
+
+ {pendingSync > 0 && (
+ <div className="flex items-start gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm font-bold text-amber-800 dark:text-amber-200">
+ <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0"/>
+ <span>يوجد {pendingSync} عملية لم تُزامن بعد. أرقام الوردية دي محلية وقد تتغير بعد المزامنة — اتصل بالإنترنت وازمّن قبل الإغلاق النهائي.</span>
+ </div>
+ )}
 
  {/* 2. 4 Executive KPI Cards */}
  <ShiftKpiCards metrics={metrics} />
