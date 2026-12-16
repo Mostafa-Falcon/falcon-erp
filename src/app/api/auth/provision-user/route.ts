@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       .eq('email', authData.user.email.toLowerCase())
       .eq('is_active', true)
       .maybeSingle();
-    if (callerError || !caller || !['owner', 'super_admin', 'admin'].includes(caller.role)) {
+    if (callerError || !caller || !['owner', 'admin'].includes(caller.role)) {
       return NextResponse.json({ error: 'هذه العملية متاحة لمالك المنشأة أو المدير المخول فقط.' }, { status: 403 });
     }
     if (!body.orgId || body.orgId !== caller.org_id) {
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
 
     if (action === 'ban' || action === 'unban') {
       if (!target || !targetProfile) return NextResponse.json({ error: 'المستخدم المستهدف غير موجود داخل المنشأة.' }, { status: 404 });
-      if (targetProfile.role === 'owner' || targetProfile.role === 'super_admin') {
+      if (targetProfile.role === 'owner') {
         return NextResponse.json({ error: 'لا يمكن تعليق حساب مالك المنشأة من شاشة الموظفين.' }, { status: 403 });
       }
       const { error } = await admin.auth.admin.updateUserById(target.id, {

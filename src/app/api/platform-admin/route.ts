@@ -43,12 +43,27 @@ export async function GET(request: Request) {
     const context = await requirePlatformAdmin(request);
     if ('error' in context) return context.error;
 
-    const { data: organizations, error } = await context.admin
-      .from('organizations')
-      .select('id, name, email, phone, activity_type, subscription_tier, subscription_status, subscription_expires_at, trial_ends_at, is_active, created_at')
-      .order('created_at', { ascending: false })
-      .limit(250);
-    if (error) throw error;
+    const url = new URL(request.url);
+    const rawOffset = Number(url.searchParams.get('offset') || 0);
+    const offset = Number.isSafeInteger(rawOffset) && rawOffset >= 0 ? Math.min(rawOffset, 10_000_000) : 0;
+    const pageSize = 250;
+    const [organizationResult, activeCountResult, trialCountResult, suspendedCountResult] = await Promise.all([
+      context.admin.from('organizations')
+        .select('id, name, email, phone, activity_type, subscription_tier, subscription_status, subscription_expires_at, trial_ends_at, is_active, created_at', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + pageSize - 1),
+      context.admin.from('organizations').select('id', { count: 'exact', head: true })
+        .eq('is_active', true).in('subscription_status', ['active', 'lifetime']),
+      context.admin.from('organizations').select('id', { count: 'exact', head: true })
+        .eq('subscription_tier', 'trial'),
+      context.admin.from('organizations').select('id', { count: 'exact', head: true })
+        .or('is_active.eq.false,subscription_status.eq.suspended'),
+    ]);
+    if (organizationResult.error) throw organizationResult.error;
+    if (activeCountResult.error) throw activeCountResult.error;
+    if (trialCountResult.error) throw trialCountResult.error;
+    if (suspendedCountResult.error) throw suspendedCountResult.error;
+    const organizations = organizationResult.data || [];
 
     const orgIds = (organizations || []).map((org) => org.id);
     let subscriptions: Record<string, unknown>[] = [];
@@ -100,11 +115,12 @@ export async function GET(request: Request) {
       organizations: rows,
       auditLogs: auditResult.data || [],
       publicSettings: publicSettingsResult.data || { displayed_user_count: 0, facebook_page_url: null, public_likes_enabled: true },
+      pagination: { offset, pageSize, total: organizationResult.count || 0 },
       summary: {
-        total: rows.length,
-        active: rows.filter((org) => org.is_active && ['active', 'lifetime'].includes(String(org.subscription_status))).length,
-        trials: rows.filter((org) => org.subscription_tier === 'trial').length,
-        suspended: rows.filter((org) => !org.is_active || org.subscription_status === 'suspended').length,
+        total: organizationResult.count || 0,
+        active: activeCountResult.count || 0,
+        trials: trialCountResult.count || 0,
+        suspended: suspendedCountResult.count || 0,
       },
     });
   } catch (error) {
@@ -154,12 +170,16 @@ export async function POST(request: Request) {
         updated_by: context.user.id,
       }, { onConflict: 'id' });
       if (error) throw error;
-      await context.admin.from('platform_audit_logs').insert({
+      const { error: auditError } = await context.admin.from('platform_audit_logs').insert({
         actor_user_id: context.user.id,
         action: 'public_site_settings_updated',
         org_id: null,
         details: { displayed_user_count: count, facebook_page_url: pageUrl, public_likes_enabled: body.publicLikesEnabled },
       });
+      if (auditError) {
+        console.error('[platform-admin] Public settings audit write failed:', auditError);
+        return NextResponse.json({ error: 'تم حفظ الإعدادات، لكن تعذر تسجيل العملية في سجل التدقيق. راجع السجل قبل إعادة المحاولة.' }, { status: 500 });
+      }
       return NextResponse.json({ success: true });
     }
 

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { Icons } from '@/components/ui/Icons';
 import { useSyncStore } from '@/core/state/useSyncStore';
 import { useSessionStore } from '@/core/state/useSessionStore';
@@ -60,8 +61,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   }, [currentUser, loadNotifications]);
 
   const handleLogout = async () => {
-    await logout();
-    router.replace('/login');
+    try {
+      await logout();
+      router.replace('/login');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'تعذر تسجيل الخروج بأمان.');
+    }
   };
 
   const getRoleLabel = () => {

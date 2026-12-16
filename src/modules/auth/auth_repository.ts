@@ -45,13 +45,14 @@ export class AuthRepository {
 				throw new Error('تم إيقاف هذا المستخدم من قبل إدارة المنظومة.');
 			}
 
-			await restoreOrgTransportToken();
-			this.saveSession(user);
-
 			if (networkListener.getStatus() && isSupabaseConfigured()) {
-				this.syncDeviceCloudContext(user.email || user.username, cleanPin, user).catch(() => {});
+				const cloudUser = await this.syncDeviceCloudContext(user.email || user.username, cleanPin, user);
+				if (!cloudUser) throw new Error('تعذر التحقق من الحساب وتحديث بياناته من السحابة. أعد المحاولة.');
+				return cloudUser;
 			}
 
+			await restoreOrgTransportToken();
+			this.saveSession(user);
 			return user;
 		}
 
@@ -76,9 +77,8 @@ export class AuthRepository {
 					);
 
 					this.saveSession(data.user);
-					if (data.user.email) {
-						this.establishAuthSession(data.user.email, cleanPin).catch(() => {});
-					}
+					if (data.user.email) await this.establishAuthSession(data.user.email, cleanPin);
+					await PullSyncService.pullAll(data.user.org_id);
 					return data.user;
 				}
 			} catch (err) {
@@ -118,14 +118,7 @@ export class AuthRepository {
 
 			if (error || !data?.success || !data.user) {
 				console.warn('[AuthRepository] Cloud context refresh failed:', error?.message);
-				this.establishAuthSession(identifier, password).catch(() => {});
-				PullSyncService.pullAll(localUser.org_id).catch(() => {});
 				return null;
-			}
-
-			// التوكن الرسمي للمنظمة (نفسه لكل أجهزة المنشأة)
-			if (data.transport_token) {
-				setOrgTransportToken(data.transport_token);
 			}
 
 			const cloudOrgId = (data.organization?.id as string) || data.user.org_id;
@@ -148,16 +141,13 @@ export class AuthRepository {
 				password
 			);
 
+			await this.establishAuthSession(data.user.email || identifier, password);
+			await PullSyncService.pullAll(cloudOrgId);
 			this.saveSession(alignedUser);
-			this.establishAuthSession(data.user.email, password).catch(() => {});
-			PullSyncService.pullAll(cloudOrgId).catch((err) => {
-				console.warn('[AuthRepository] Post-login pull failed:', err);
-			});
 
 			return alignedUser;
 		} catch (err) {
 			console.warn('[AuthRepository] Cloud context refresh error:', err);
-			PullSyncService.pullAll(localUser.org_id).catch(() => {});
 			return null;
 		}
 	}
@@ -277,14 +267,16 @@ export class AuthRepository {
 					return { user: null, error: 'تم إيقاف هذا المستخدم من قبل إدارة المنظومة.' };
 				}
 
-				await restoreOrgTransportToken();
-				this.saveSession(localUser);
-
-				// If online, capture authoritative org/token and pull updates in background
 				if (networkListener.getStatus() && isSupabaseConfigured()) {
-					this.syncDeviceCloudContext(cleanIdentifier, cleanPassword, localUser).catch(() => {});
+					const cloudUser = await this.syncDeviceCloudContext(cleanIdentifier, cleanPassword, localUser);
+					if (!cloudUser) {
+						return { user: null, error: 'تعذر التحقق من الحساب أو تحديث بياناته من السحابة. لم نفتح بيانات محلية قديمة؛ أعد المحاولة.' };
+					}
+					return { user: cloudUser };
 				}
 
+				await restoreOrgTransportToken();
+				this.saveSession(localUser);
 				return { user: localUser };
 			}
 
@@ -321,10 +313,9 @@ export class AuthRepository {
 							cleanPassword
 						);
 
+						await this.establishAuthSession(data.user.email || cleanIdentifier, cleanPassword);
+						await PullSyncService.pullAll(data.user.org_id);
 						this.saveSession(data.user);
-						this.establishAuthSession(data.user.email || cleanIdentifier, cleanPassword).catch(
-							() => {}
-						);
 						return { user: data.user };
 					} else if (
 						data &&
@@ -549,20 +540,26 @@ export class AuthRepository {
 	): Promise<void> {
 		const now = new Date().toISOString();
 
-		// 1. Activate transport token on client immediately for all cloud requests
-		if (transportToken) {
-			setOrgTransportToken(transportToken);
-		}
-
-		// 2. Clear local Dexie database if logging into a different organization to prevent data leaks
+		// 1. Purge another organization's cache only after its outbox is empty.
+		// Do not switch the transport token until this guard has passed.
 		const currentStoredUser = this.getCurrentUser();
-		if (currentStoredUser && currentStoredUser.org_id !== cloudUser.org_id) {
-			try {
+		const cachedOrganizations = await db.organizations.toArray();
+		const hasOtherOrganization = cachedOrganizations.some((org) => org.id !== cloudUser.org_id);
+		if ((currentStoredUser && currentStoredUser.org_id !== cloudUser.org_id) || hasOtherOrganization) {
+			const pending = await db.sync_queue.count();
+			if (pending > 0) {
+				throw new Error('يوجد حساب آخر على الجهاز ولديه عمليات غير متزامنة. أعد الدخول للحساب السابق ومزامنة عملياته قبل تبديل الحساب.');
+			}
+			await db.transaction('rw', db.tables, async () => {
 				await Promise.all(db.tables.map((table) => table.clear()));
-			} catch (err) {
-				console.warn('[AuthRepository] Failed to purge old org local data:', err);
+			});
+			if (typeof window !== 'undefined') {
+				localStorage.removeItem('falcon_active_branch_id');
+				for (const key of Object.keys(localStorage)) if (key.includes('_draft_')) localStorage.removeItem(key);
 			}
 		}
+
+		if (transportToken) setOrgTransportToken(transportToken);
 
 		// 3. Persist organization, branch, user, and transport setting in local Dexie
 		await db.transaction(
@@ -627,10 +624,7 @@ export class AuthRepository {
 			}
 		);
 
-		// 4. Run pull sync in background so login completes immediately (< 1s)
-		PullSyncService.pullAll(cloudUser.org_id).catch((err) => {
-			console.warn('[AuthRepository] Initial multi-device background pull failed:', err);
-		});
+		// Data pull is deliberately performed by the caller after the matching Auth JWT is established.
 	}
 
 	public static saveSession(user: User): void {
@@ -662,7 +656,17 @@ export class AuthRepository {
 			const result = await response.json() as { isPlatformAdmin?: boolean };
 			const verified = result.isPlatformAdmin === true;
 			if (verified) {
-				await this.clearTenantLocalData();
+				try {
+					await this.clearTenantLocalData();
+				} catch (cleanupError) {
+					// Keep unsynced records intact, but detach the tenant identity before opening the platform console.
+					if (typeof window !== 'undefined') {
+						localStorage.removeItem(this.SESSION_STORAGE_KEY);
+						localStorage.removeItem('falcon_active_branch_id');
+						setOrgTransportToken(null);
+					}
+					console.warn('[AuthRepository] Platform login preserved pending tenant operations:', cleanupError);
+				}
 				this.setPlatformAdminMode();
 			} else this.clearPlatformAdminMode();
 			return verified;
@@ -678,9 +682,12 @@ export class AuthRepository {
 		try {
 			const { data } = await supabase.auth.getSession();
 			const token = data.session?.access_token;
-			// Offline with no JWT: keep the last verified mode instead of
-			// silently dropping the operator back into a tenant workspace.
-			if (!token) return this.isPlatformAdminMode();
+			// Platform administration is online-only: an expired/missing JWT must
+			// always return to login instead of keeping a stale local mode flag.
+			if (!token) {
+				this.clearPlatformAdminMode();
+				return false;
+			}
 			const response = await fetch('/api/platform-admin/access', {
 				method: 'GET', cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
 			});
@@ -691,7 +698,17 @@ export class AuthRepository {
 			const result = await response.json() as { isPlatformAdmin?: boolean };
 			const verified = result.isPlatformAdmin === true;
 			if (verified) {
-				await this.clearTenantLocalData();
+				try {
+					await this.clearTenantLocalData();
+				} catch (cleanupError) {
+					// Preserve pending tenant operations, but never expose their workspace to the operator.
+					if (typeof window !== 'undefined') {
+						localStorage.removeItem(this.SESSION_STORAGE_KEY);
+						localStorage.removeItem('falcon_active_branch_id');
+						setOrgTransportToken(null);
+					}
+					console.warn('[AuthRepository] Tenant cache preserved for pending operations:', cleanupError);
+				}
 				this.setPlatformAdminMode();
 			} else this.clearPlatformAdminMode();
 			return verified;
@@ -724,16 +741,13 @@ export class AuthRepository {
 	private static async clearTenantLocalData(): Promise<void> {
 		if (typeof window === 'undefined') return;
 		if (window.localStorage.getItem(this.PLATFORM_CLEAN_KEY) === '1') return;
-		try {
-			const pending = await db.sync_queue.count();
-			if (pending > 0) {
-				console.warn('[AuthRepository] Tenant Dexie data kept: pending outbox items exist.');
-			} else {
-				await Promise.all(db.tables.map((table) => table.clear()));
-			}
-		} catch (err) {
-			console.warn('[AuthRepository] Tenant Dexie cleanup skipped:', err);
+		const pending = await db.sync_queue.count();
+		if (pending > 0) {
+			throw new Error('توجد عمليات محلية لم تتم مزامنتها. افتح حساب المنشأة واتصل بالإنترنت وأكمل المزامنة قبل دخول لوحة مسؤول المنصة.');
 		}
+		await db.transaction('rw', db.tables, async () => {
+			await Promise.all(db.tables.map((table) => table.clear()));
+		});
 		window.localStorage.removeItem(this.SESSION_STORAGE_KEY);
 		window.localStorage.removeItem('falcon_active_branch_id');
 		setOrgTransportToken(null);
@@ -755,43 +769,65 @@ export class AuthRepository {
 	}
 
 	public static async logout(): Promise<void> {
-		// 1. المزامنة الفورية اللحظية لكافة الطوابير المعلقة قبل الخروج
-		try {
-			if (networkListener.getStatus() && isSupabaseConfigured()) {
+		// Never discard financial or inventory operations that have not reached the server.
+		if (networkListener.getStatus() && isSupabaseConfigured()) {
+			try {
 				await Promise.race([
 					syncCoordinator.triggerSync(),
-					new Promise((resolve) => setTimeout(resolve, 3000))
+					new Promise((resolve) => setTimeout(resolve, 10000))
 				]);
+			} catch (err) {
+				console.warn('[AuthRepository] Pre-logout sync error:', err);
 			}
-		} catch (err) {
-			console.warn('[AuthRepository] Pre-logout sync error:', err);
 		}
 
-		// 2. تفريغ وتنظيف كافة جداول التخزين المحلي Dexie لحماية البيانات ومنع التداخل بين الحسابات
-		try {
+		const pending = await db.sync_queue.count();
+		if (pending > 0) {
+			throw new Error(`لا يمكن تسجيل الخروج الآن: ما زالت هناك ${pending} عملية معلقة لم تتم مزامنتها. اتصل بالإنترنت وأعد المحاولة حتى لا تفقد بياناتك.`);
+		}
+
+		await db.transaction('rw', db.tables, async () => {
 			await Promise.all(db.tables.map((table) => table.clear()));
-		} catch (err) {
-			console.warn('[AuthRepository] Dexie database clear error:', err);
-		}
-
-		// 3. حذف الجلسة والملفات المؤقتة والتسجيل السحابي
-		if (typeof window !== 'undefined') {
-			localStorage.removeItem(this.SESSION_STORAGE_KEY);
-			localStorage.removeItem(this.PLATFORM_MODE_KEY);
-			localStorage.removeItem(this.PLATFORM_CLEAN_KEY);
-			localStorage.removeItem('falcon_active_branch_id');
-			// Stale drafts must never be restored into a NEW invoice form after
-			// re-login — that turns an attempted edit into a duplicate document.
-			for (const key of Object.keys(localStorage)) {
-				if (key.includes('_draft_')) localStorage.removeItem(key);
-			}
-			document.cookie =
-				'falcon_session_active=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-		}
-
+		});
+		this.clearLocalIdentity();
 		if (isSupabaseConfigured()) {
-			await supabase.auth.signOut().catch(() => {});
+			try {
+				const { error } = await supabase.auth.signOut();
+				if (error) console.warn('[AuthRepository] Supabase sign-out warning after local cleanup:', error.message);
+			} catch (error) { console.warn('[AuthRepository] Supabase sign-out warning after local cleanup:', error); }
 		}
+	}
+
+	/** Logs out the platform operator without touching any tenant account. */
+	public static async logoutPlatformAdmin(): Promise<boolean> {
+		const pending = await db.sync_queue.count();
+		if (pending === 0) {
+			await db.transaction('rw', db.tables, async () => {
+				await Promise.all(db.tables.map((table) => table.clear()));
+			});
+		}
+		this.clearLocalIdentity();
+		if (isSupabaseConfigured()) {
+			try {
+				const { error } = await supabase.auth.signOut();
+				if (error) console.warn('[AuthRepository] Platform sign-out warning:', error.message);
+			} catch (error) { console.warn('[AuthRepository] Platform sign-out warning:', error); }
+		}
+		return pending === 0;
+	}
+
+	private static clearLocalIdentity(): void {
+		if (typeof window === 'undefined') return;
+		localStorage.removeItem(this.SESSION_STORAGE_KEY);
+		localStorage.removeItem(this.PLATFORM_MODE_KEY);
+		localStorage.removeItem(this.PLATFORM_CLEAN_KEY);
+		localStorage.removeItem('falcon_active_branch_id');
+		for (const key of Object.keys(localStorage)) {
+			if (key.includes('_draft_')) localStorage.removeItem(key);
+		}
+		document.cookie = 'falcon_session_active=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+		setOrgTransportToken(null);
+		window.dispatchEvent(new Event('falcon:identity-changed'));
 	}
 
 	/**

@@ -40,8 +40,33 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Falcon ERP | Logixa Digital Systems',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://falcon-erp-sys.vercel.app'),
+  title: {
+    default: 'Falcon ERP | Logixa Digital Systems',
+    template: '%s | Falcon ERP',
+  },
   description: 'Falcon ERP من Logixa Digital Systems — منظومة إدارة ومحاسبة متعددة الأنشطة تعمل أونلاين وأوفلاين.',
+  keywords: ['Falcon ERP', 'Logixa', 'محاسبة', 'مخزون', 'نقطة بيع', 'إدارة منشآت', 'ERP عربي'],
+  applicationName: 'Falcon ERP',
+  icons: {
+    icon: [{ url: '/falcon-emblem.webp', type: 'image/webp' }],
+    apple: [{ url: '/falcon-emblem.webp', type: 'image/webp' }],
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'Falcon ERP',
+    title: 'Falcon ERP | Logixa Digital Systems',
+    description: 'منظومة إدارة ومحاسبة ومخزون متعددة الأنشطة للمنشآت العربية.',
+    images: ['/falcon-emblem.webp'],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Falcon ERP | Logixa Digital Systems',
+    description: 'منظومة إدارة ومحاسبة ومخزون متعددة الأنشطة للمنشآت العربية.',
+    images: ['/falcon-emblem.webp'],
+  },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({

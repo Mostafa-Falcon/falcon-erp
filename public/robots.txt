@@ -3,6 +3,7 @@ Allow: /
 Disallow: /login
 Disallow: /register
 Disallow: /dashboard
+Disallow: /platform-admin
 Disallow: /api/
 
 Sitemap: https://falcon-erp-sys.vercel.app/sitemap.xml

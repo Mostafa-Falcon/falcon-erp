@@ -240,8 +240,12 @@ export const AccountSuspensionGuard: React.FC<AccountSuspensionGuardProps> = ({ 
   };
 
   const handleLogout = async () => {
-    await logout();
-    router.replace('/login');
+    try {
+      await logout();
+      router.replace('/login');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'تعذر تسجيل الخروج بأمان.');
+    }
   };
 
   if (isChecking && !currentUser) {

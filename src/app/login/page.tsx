@@ -97,6 +97,7 @@ export default function LoginPage() {
         try {
             // Platform admins must be routed before tenant login can seed or expose tenant data.
             if (email.includes('@') && await AuthRepository.loginAsPlatformAdmin(email, password)) {
+                window.dispatchEvent(new Event('falcon:identity-changed'));
                 router.replace('/platform-admin');
                 return;
             }
@@ -107,6 +108,7 @@ export default function LoginPage() {
                 if (userByPin) {
                     toast.success(`مرحباً بك مجدداً يا ${userByPin.full_name}`);
                     setCurrentUser(userByPin);
+                    window.dispatchEvent(new Event('falcon:identity-changed'));
                     router.replace('/dashboard');
                     return;
                 }
@@ -117,6 +119,7 @@ export default function LoginPage() {
             if (result.user) {
                 toast.success(`تم تسجيل الدخول بنجاح! مرحباً بك يا ${result.user.full_name}`);
                 setCurrentUser(result.user);
+                window.dispatchEvent(new Event('falcon:identity-changed'));
                 router.replace('/dashboard');
             } else {
                 toast.error(result.error || 'فشل تسجيل الدخول. يرجى التحقق من البيانات.');

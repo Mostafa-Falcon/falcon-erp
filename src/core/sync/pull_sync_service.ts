@@ -59,7 +59,16 @@ const PARENT_TABLES: Record<string, string> = {
 	delivery_orders: 'updated_at',
 	prescriptions: 'created_at',
 	quotations: 'updated_at',
-	purchase_orders: 'updated_at'
+	purchase_orders: 'updated_at',
+	// Newer vertical modules must participate in account bootstrap and regular reconciliation.
+	product_serials: 'updated_at',
+	maintenance_tickets: 'updated_at',
+	digital_wallet_transactions: 'updated_at',
+	installment_plans: 'updated_at',
+	installment_schedules: 'updated_at',
+	guarantors: 'updated_at',
+	restaurant_tables: 'updated_at',
+	order_modifiers: 'updated_at'
 };
 
 /**
@@ -79,7 +88,8 @@ const CHILD_TABLES: Record<string, { childTable: string; fkColumn: string }> = {
 	stocktake_sessions: { childTable: 'stocktake_items', fkColumn: 'session_id' },
 	journal_entries: { childTable: 'journal_entry_lines', fkColumn: 'entry_id' },
 	quotations: { childTable: 'quotation_items', fkColumn: 'quotation_id' },
-	purchase_orders: { childTable: 'purchase_order_items', fkColumn: 'po_id' }
+	purchase_orders: { childTable: 'purchase_order_items', fkColumn: 'po_id' },
+	maintenance_tickets: { childTable: 'maintenance_ticket_items', fkColumn: 'ticket_id' }
 };
 
 const PAGE_SIZE = 500;

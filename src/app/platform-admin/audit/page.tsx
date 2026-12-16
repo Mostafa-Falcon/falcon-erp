@@ -1,0 +1,15 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '@/core/supabase/supabase_client';
+import { ClipboardList, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
+
+type AuditLog = { id: string; actor_user_id: string | null; action: string; org_id: string | null; details: Record<string, unknown>; created_at: string };
+export default function PlatformAuditPage() {
+  const [logs, setLogs] = useState<AuditLog[]>([]); const [loading, setLoading] = useState(true);
+  const load = useCallback(async () => { setLoading(true); try { const { data: session, error } = await supabase.auth.getSession(); if (error || !session.session?.access_token) throw new Error('سجّل الدخول بحساب مسؤول المنصة.'); const response = await fetch('/api/platform-admin', { headers: { Authorization: `Bearer ${session.session.access_token}` }, cache: 'no-store' }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'تعذر تحميل سجل التدقيق.'); setLogs(result.auditLogs || []); } catch (error) { toast.error(error instanceof Error ? error.message : 'تعذر تحميل سجل التدقيق.'); } finally { setLoading(false); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  return <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-black">سجل تدقيق المنصة</h1><p className="mt-1 text-sm text-[#BBAA9B]">تتبع عمليات الإدارة الحساسة وتوقيتها والجهة المتأثرة.</p></div><Button variant="outline" onClick={() => void load()} disabled={loading} className="border-[#C49A52]/25 bg-transparent text-[#E8D7BD]"><RefreshCw className={`ml-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`}/> تحديث السجل</Button></div><section className="rounded-2xl border border-[#C49A52]/20 bg-[#1A1213] p-5"><div className="mb-4 flex items-center gap-3"><ClipboardList className="h-5 w-5 text-[#D6B16E]"/><h2 className="font-black">آخر الإجراءات المسجلة</h2></div>{loading ? <p className="py-10 text-center text-sm text-[#BBAA9B]">جارٍ تحميل السجل...</p> : logs.length === 0 ? <p className="py-10 text-center text-sm text-[#9B887A]">لا توجد إجراءات مسجلة حتى الآن.</p> : <div className="space-y-2">{logs.map((log) => <article key={log.id} className="rounded-xl border border-white/5 bg-[#120D0E] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-bold text-[#E8D7BD]">{log.action}</p><p className="mt-1 text-xs text-[#8E7C70]">المنشأة: {log.org_id || 'إعداد عام'} · المسؤول: {log.actor_user_id || '—'}</p></div><time className="text-xs text-[#9B887A]">{new Date(log.created_at).toLocaleString('ar-EG')}</time></div>{Object.keys(log.details || {}).length > 0 ? <details className="mt-3"><summary className="cursor-pointer text-xs text-[#C49A52]">تفاصيل الإجراء</summary><pre dir="ltr" className="mt-2 overflow-x-auto rounded-lg bg-black/20 p-3 text-[11px] leading-5 text-[#BBAA9B]">{JSON.stringify(log.details, null, 2)}</pre></details> : null}</article>)}</div>}</section></div>;
+}
