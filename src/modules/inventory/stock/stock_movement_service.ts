@@ -290,9 +290,9 @@ export class StockMovementService {
 						unit_conversion_factor: params.conversionFactor,
 						base_quantity: baseQuantity,
 						unit_cost: params.unitCost,
-						// Valuation: entered amount = enteredQty x per-entered-unit cost.
-						// (baseQty x unitCost would square the conversion factor.)
-						total_cost: roundMoney(Math.abs(effectiveQuantity * params.unitCost)),
+						// Valuation: signed entered amount. Outbound movements must carry
+						// a negative cost; Math.abs() made sales/returns inflate the ledger.
+						total_cost: roundMoney(effectiveQuantity * params.unitCost),
 						balance_after: newBalance,
 						product_name: product?.name,
 						unit_name: unitName || undefined,

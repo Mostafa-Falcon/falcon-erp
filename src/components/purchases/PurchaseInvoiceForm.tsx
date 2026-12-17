@@ -654,7 +654,9 @@ export function PurchaseInvoiceForm({ onSaved, editInvoiceId }: { onSaved: (invo
         }, [], [{
           warehouse_id: warehouseId,
           batch_number: `OPEN-${Date.now().toString().slice(-6)}`,
-          initial_quantity: Number(line.qty) * Number(line.conversionFactor || 1),
+          // The purchase invoice itself records the stock movement. Creating the
+          // new product with the same opening quantity double-counted it.
+          initial_quantity: 0,
           purchase_price: netCost,
         }]);
         createdProductIds.set(line.id, product.id);

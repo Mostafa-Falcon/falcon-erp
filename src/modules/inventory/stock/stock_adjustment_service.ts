@@ -92,7 +92,7 @@ export class StockAdjustmentService {
 						unit_conversion_factor: params.conversionFactor,
 						base_quantity: baseQuantity,
 						unit_cost: params.unitCost,
-						total_cost: roundMoney(Math.abs(params.quantity * params.unitCost)),
+						total_cost: roundMoney(params.quantity * params.unitCost),
 						balance_after: newBalance,
 						notes: params.notes,
 						created_by: params.userId,
