@@ -116,7 +116,7 @@ export class ContactsRepository {
  debit: number; // مدين (يزيد مديونية العميل)
  credit: number; // دائن (يسدد أو يزيد استحقاق المورد)
  notes?: string;
- }): Promise<number> {
+ }, inline = false): Promise<number> {
  const contact = await db.contacts.get(params.contactId);
  if (!contact || contact.org_id !== params.orgId) throw new Error('جهة التعامل غير موجودة أو لا تتبع المنشأة الحالية.');
  if (!Number.isFinite(params.debit) || !Number.isFinite(params.credit) || params.debit < 0 || params.credit < 0 || (params.debit > 0 && params.credit > 0)) {
@@ -150,13 +150,16 @@ export class ContactsRepository {
  sync_status:'pending',
  };
 
- await db.transaction('rw', [db.contacts, db.contact_transactions, db.sync_queue], async () => {
+ const writeLedger = async () => {
  await db.contacts.put(updatedContact);
  await SyncQueueManager.enqueueDelta('contacts', params.contactId, { current_balance: delta }, {});
-
  await db.contact_transactions.add(trans);
  await SyncQueueManager.enqueue('contact_transactions', transId,'insert', trans);
- });
+ };
+ // Callers that already own a Dexie transaction must write inline; a nested
+ // transaction throws "Transaction has already completed or failed".
+ if (inline) await writeLedger();
+ else await db.transaction('rw', [db.contacts, db.contact_transactions, db.sync_queue], writeLedger);
 
  return newBalance;
  }

@@ -1349,9 +1349,9 @@ export class SyncCoordinator {
 				}
 			}
 			await safeGetAndUpsert('warehouses', payload.warehouse_id);
-			if (table === 'inventory_transactions') {
-				await safeGetAndUpsert('products', payload.product_id);
-			}
+			// Every stock child table has a FK to products. Ensure the parent
+			// first even if the product row is still waiting in the outbox.
+			await safeGetAndUpsert('products', payload.product_id);
 		} else if (table === 'stock_transfer_items') {
 			await safeGetAndUpsert('stock_transfers', payload.transfer_id);
 			await safeGetAndUpsert('products', payload.product_id);
@@ -1360,8 +1360,10 @@ export class SyncCoordinator {
 			await safeGetAndUpsert('products', payload.product_id);
 		} else if (table === 'sales_invoice_items') {
 			await safeGetAndUpsert('sales_invoices', payload.invoice_id);
+			await safeGetAndUpsert('products', payload.product_id);
 		} else if (table === 'purchase_invoice_items') {
 			await safeGetAndUpsert('purchase_invoices', payload.invoice_id);
+			await safeGetAndUpsert('products', payload.product_id);
 		} else if (
 			table === 'expenses' ||
 			table === 'financial_vouchers' ||

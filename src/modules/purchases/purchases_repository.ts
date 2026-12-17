@@ -282,11 +282,20 @@ export class PurchasesRepository {
           userId: params.userId,
         });
 
-        // Update product with Weighted Average Cost (WAC)
-        await ProductRepository.updateProduct(item.product_id, {
-          purchase_price: wacCost,
-          sale_price: item.sale_price || undefined,
-        });
+        // Update the product inline. ProductRepository.updateProduct opens its
+        // own Dexie transaction, which is illegal inside this purchase
+        // transaction ("Transaction has already completed or failed").
+        if (product) {
+          const updatedProduct = {
+            ...product,
+            purchase_price: wacCost,
+            sale_price: item.sale_price || product.sale_price,
+            updated_at: now,
+            sync_status: 'pending' as const,
+          };
+          await db.products.put(updatedProduct);
+          await SyncQueueManager.enqueue('products', item.product_id, 'update', updatedProduct);
+        }
       }
 
  // 3. Deduct paid amount from treasury if cash
@@ -304,7 +313,7 @@ export class PurchasesRepository {
  debit: 0,
  credit: remaining,
  notes:`فاتورة مشتريات رقم ${systemInvoiceNumber} (المورد: ${params.supplierInvoiceNumber})`,
- });
+ }, true);
  }
 
  // Voucher and journal posting are part of the same local transaction as stock,
@@ -341,7 +350,7 @@ export class PurchasesRepository {
  creditAmount: remaining,
  treasuryId: params.treasuryId,
  userId: params.userId,
- });
+ }, true);
  }
  }
  );
@@ -535,7 +544,7 @@ export class PurchasesRepository {
  debit: invoice.remaining_amount,
  credit: 0,
  notes:`إلغاء مديونية فاتورة مشتريات ${invoice.system_invoice_number}`,
- });
+ }, true);
  }
 
  // Reverse the ledger entry before committing the stock/treasury reversal.
@@ -787,7 +796,7 @@ export class PurchasesRepository {
  debit: invoice.remaining_amount,
  credit: 0,
  notes: 'عكس ذمة المورد قبل التعديل',
- });
+ }, true);
  }
  await AccountingRepository.reverseDocument(
  invoice.org_id, 'purchase_invoice', invoice.id, 'عكس القيد قبل تعديل الفاتورة', params.userId
@@ -836,7 +845,7 @@ export class PurchasesRepository {
  debit: 0,
  credit: remaining,
  notes: 'ذمة مورد بعد تعديل الفاتورة',
- });
+ }, true);
  }
 
  // ---- B2. سند صرف وحيد للمدفوع الجديد داخل نفس المعاملة ----
@@ -869,7 +878,7 @@ export class PurchasesRepository {
  creditAmount: remaining,
  treasuryId: params.treasuryId,
  userId: params.userId,
- });
+ }, true);
  });
 
  return updated;
@@ -1045,7 +1054,7 @@ export class PurchasesRepository {
  debit: total,
  credit: 0,
  notes:`مرتجع مشتريات رقم ${returnNumber}`,
- });
+ }, true);
  }
 
  // 5. Reduce the original invoice remaining amount when it still carries credit

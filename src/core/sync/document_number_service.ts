@@ -335,7 +335,15 @@ export class DocumentNumberService {
 	}
 
 	public static async nextProductSku(orgId: string): Promise<string> {
-		return (await mint(orgId, orgId, 'product_sku')).number;
+		// A sequence can be stale after a data migration or on an offline device.
+		// Never hand out an SKU that is already used locally; the cloud has a
+		// unique index so a colliding SKU would fail the whole sync.
+		for (let attempt = 0; attempt < 12; attempt += 1) {
+			const number = (await mint(orgId, orgId, 'product_sku')).number;
+			const existing = await db.products.where('sku').equals(number).first();
+			if (!existing) return number;
+		}
+		throw new Error('تعذر توليد رمز صنف فريد. أعد المزامنة وحاول مرة أخرى.');
 	}
 
 	/**

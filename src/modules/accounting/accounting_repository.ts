@@ -689,7 +689,7 @@ export class AccountingRepository {
 		cogs: number;
 		treasuryId?: string | null;
 		userId?: string | null;
-	}): Promise<void> {
+	}, inline = false): Promise<void> {
 		if (await this.hasPosted(params.orgId, 'sale_invoice', params.invoiceId)) return;
 
 		const shipping = params.shipping || 0;
@@ -714,17 +714,18 @@ export class AccountingRepository {
 			...(shipping > 0 ? [{ account_id: otherRevenue, debit: 0, credit: shipping }] : [])
 		];
 
-		await this.journalize({
+		const journal = {
 			org_id: params.orgId,
 			branch_id: params.branchId,
-			type: 'sales',
+			type: 'sales' as const,
 			entry_date: params.date,
 			description: `فاتورة مبيعات ${params.invoiceNumber}`,
 			reference_type: 'sale_invoice',
 			reference_id: params.invoiceId,
 			lines,
 			created_by: params.userId
-		});
+		};
+		if (inline) await this.journalizeInline(journal); else await this.journalize(journal);
 	}
 
 	/** Reverses a sales invoice posting (returns stock + refunds). */
@@ -785,7 +786,7 @@ export class AccountingRepository {
 		creditAmount: number;
 		treasuryId?: string | null;
 		userId?: string | null;
-	}): Promise<void> {
+	}, inline = false): Promise<void> {
 		if (await this.hasPosted(params.orgId, 'purchase_invoice', params.invoiceId)) return;
 
 		const treasury = params.treasuryId ? await db.treasuries.get(params.treasuryId) : undefined;
@@ -794,10 +795,10 @@ export class AccountingRepository {
 		const accrued = await this.accountId(params.orgId, NATIVE_ACCOUNT_CODES.ACCRUED);
 		const inventory = await this.accountId(params.orgId, NATIVE_ACCOUNT_CODES.INVENTORY);
 
-		await this.journalize({
+		const journal = {
 			org_id: params.orgId,
 			branch_id: params.branchId,
-			type: 'purchases',
+			type: 'purchases' as const,
 			entry_date: params.date,
 			description: `فاتورة مشتريات ${params.invoiceNumber}`,
 			reference_type: 'purchase_invoice',
@@ -809,7 +810,8 @@ export class AccountingRepository {
 				{ account_id: suppliers, debit: 0, credit: params.creditAmount }
 			],
 			created_by: params.userId
-		});
+		};
+		if (inline) await this.journalizeInline(journal); else await this.journalize(journal);
 	}
 
 	/** Posts a purchase return (reverses the returned goods + input VAT):

@@ -589,7 +589,7 @@ export class SalesRepository {
               cogs: cogsAmount,
               treasuryId: params.treasuryId,
               userId: params.userId,
-            });
+            }, true);
           }
         }
       );
@@ -1645,7 +1645,7 @@ export class SalesRepository {
  cogs: roundMoney(newItemsToSave.reduce((sum, item) => sum + item.quantity * item.unit_cost, 0)),
  treasuryId: existing.treasury_id,
  userId: params.userId,
- });
+ }, true);
  } catch (accountingError) {
  console.warn('[Accounting] Failed to re-post sales invoice:', accountingError);
  }
