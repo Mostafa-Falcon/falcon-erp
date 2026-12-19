@@ -157,7 +157,9 @@ export class StockMovementService {
 		unitCost: number;
 		referenceType?:
 			| 'sale_invoice'
+			| 'sale_return'
 			| 'purchase_invoice'
+			| 'purchase_return'
 			| 'transfer'
 			| 'manual'
 			| 'adjustment'

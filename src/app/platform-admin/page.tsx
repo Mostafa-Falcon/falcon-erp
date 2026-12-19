@@ -54,16 +54,16 @@ export default function PlatformAdminOverviewPage() {
 
   return (
     <div dir="rtl" className="mx-auto w-full max-w-[1500px] space-y-7 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#C49A52]/20 bg-gradient-to-l from-[#211617] to-[#171011] p-6 shadow-sm">
-        <div className="flex items-center gap-4">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-[#C49A52]/35 bg-[#C49A52]/10 text-[#D6B16E]"><ShieldCheck className="h-6 w-6" /></span>
-          <div>
-            <p className="text-[10px] font-bold tracking-[0.25em] text-[#C49A52]">PLATFORM OVERVIEW</p>
-            <h1 className="mt-1 text-2xl font-black text-[#F7F0E7]">نظرة عامة</h1>
-            <p className="mt-1 text-sm text-[#BBAA9B]">ملخص تشغيلي وروابط مباشرة لأقسام إدارة المنظومة.</p>
+      <header className="flex flex-col items-stretch gap-4 rounded-3xl border border-[#C49A52]/20 bg-gradient-to-l from-[#211617] to-[#171011] p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-[#C49A52]/35 bg-[#C49A52]/10 text-[#D6B16E] sm:h-12 sm:w-12"><ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" /></span>
+          <div className="min-w-0">
+            <p className="truncate text-[9px] font-bold tracking-[0.2em] text-[#C49A52] sm:text-[10px]">PLATFORM OVERVIEW</p>
+            <h1 className="mt-1 truncate text-xl font-black text-[#F7F0E7] sm:text-2xl">نظرة عامة</h1>
+            <p className="mt-1 line-clamp-2 text-xs text-[#BBAA9B] sm:text-sm">ملخص تشغيلي وروابط مباشرة لأقسام إدارة المنظومة.</p>
           </div>
         </div>
-        <button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-[#C49A52]/30 px-4 py-2.5 text-sm font-bold text-[#E8D7BD] transition hover:bg-white/5 disabled:opacity-60">
+        <button onClick={() => void load()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#C49A52]/30 px-4 py-2.5 text-sm font-bold text-[#E8D7BD] transition hover:bg-white/5 disabled:opacity-60 sm:justify-start">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           تحديث البيانات
         </button>
@@ -73,7 +73,7 @@ export default function PlatformAdminOverviewPage() {
         <div className="rounded-2xl border border-red-400/25 bg-red-500/10 p-5 text-sm font-bold text-red-200">{error}</div>
       ) : null}
 
-      <section aria-label="مؤشرات المنصة" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="مؤشرات المنصة" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {cards.map((card) => (
           <div key={card.label} className="rounded-2xl border border-[#C49A52]/15 bg-[#1A1213] p-5 shadow-sm">
             <div className="flex items-center justify-between gap-3">
@@ -94,7 +94,7 @@ export default function PlatformAdminOverviewPage() {
           <h2 className="text-lg font-black text-[#F7F0E7]">الأقسام الرئيسية</h2>
           <span className="text-xs text-[#8E7C70]">{shortcuts.length} أقسام إدارية</span>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
           {shortcuts.map((item) => (
             <Link key={item.href} href={item.href} className="group flex min-h-[170px] flex-col justify-between rounded-2xl border border-white/10 bg-[#1A1213] p-5 transition hover:border-[#C49A52]/40 hover:bg-[#211617]">
               <div className="flex items-start justify-between">

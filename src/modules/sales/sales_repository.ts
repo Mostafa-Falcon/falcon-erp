@@ -1113,7 +1113,7 @@ export class SalesRepository {
           unitId: item.unitId,
           conversionFactor: item.conversionFactor,
           unitCost: item.unitCost,
-          referenceType: 'sale_invoice',
+          referenceType: 'sale_return',
           referenceId: returnId,
           userId: params.userId,
         });
