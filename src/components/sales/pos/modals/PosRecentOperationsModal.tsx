@@ -39,6 +39,7 @@ import type {
   Product,
   Unit,
   Contact,
+  SalesReturn,
   Treasury,
   Warehouse,
 } from '@/types';
@@ -79,6 +80,7 @@ export function PosRecentOperationsModal({
  onShiftDataChanged,
 }: PosRecentOperationsModalProps) {
  const [invoices, setInvoices] = useState<SalesInvoice[]>([]);
+ const [returns, setReturns] = useState<SalesReturn[]>([]);
  const [isLoading, setIsLoading] = useState(false);
  const [searchQuery, setSearchQuery] = useState('');
  const [showCancelled, setShowCancelled] = useState(false);
@@ -144,6 +146,10 @@ export function PosRecentOperationsModal({
  }
 
  setInvoices(list);
+ const returnList = activeShift
+ ? await db.sales_returns.where('shift_id').equals(activeShift.id).reverse().toArray()
+ : await db.sales_returns.toCollection().reverse().limit(30).toArray();
+ setReturns(returnList);
  } catch (err) {
  console.error('Error loading recent shift operations:', err);
  } finally {
@@ -285,7 +291,7 @@ export function PosRecentOperationsModal({
  <Loader2 className="w-7 h-7 animate-spin text-blue-600"/>
  <span>جاري تحميل فواتير الوردية...</span>
  </div>
- ) : filteredInvoices.length === 0 ? (
+ ) : filteredInvoices.length === 0 && returns.length === 0 ? (
  <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
  <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800/60 flex items-center justify-center text-slate-400">
  <FileText className="w-7 h-7"/>
@@ -414,6 +420,22 @@ export function PosRecentOperationsModal({
  );
  })
  )}
+
+ {returns.map((ret) => (
+ <div key={ret.id} className="p-3.5 sm:p-4 rounded-2xl border border-rose-200/80 bg-rose-50/50 dark:bg-rose-950/10 dark:border-rose-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+ <div className="flex items-center gap-3 min-w-0">
+ <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 bg-rose-100 text-rose-600 dark:bg-rose-950/60"><RotateCcw className="w-5 h-5"/></span>
+ <div className="space-y-1 min-w-0">
+ <div className="text-sm font-black font-mono">مرتجع #{ret.return_number}</div>
+ <div className="text-xs font-semibold text-slate-400">{formatInvoiceTime(ret.created_at || ret.return_date)}</div>
+ </div>
+ </div>
+ <div className="flex items-center gap-3 shrink-0">
+ <span className="text-base font-black font-mono text-rose-600">{formatNumber(ret.total)} ج.م</span>
+ <span className="text-2xs font-semibold text-slate-400">مسترد {formatNumber(ret.refunded_amount)} ج.م</span>
+ </div>
+ </div>
+ ))}
  </div>
 
  {/* 4. Footer */}

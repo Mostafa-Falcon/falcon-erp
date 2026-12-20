@@ -25,11 +25,14 @@ import {
   ShoppingBag,
   Briefcase,
   ChevronLeft,
+  Wallet,
 } from 'lucide-react';
+import { formatNumber } from '@/lib/format';
 
 export const HomeLauncherHub: React.FC = () => {
   const { currentUser, activeBranchId } = useSessionStore();
   const [branchName, setBranchName] = useState('الفرع الرئيسي');
+  const [treasuryBalance, setTreasuryBalance] = useState<number | null>(null);
 
   useEffect(() => {
     const orgId = currentUser?.org_id;
@@ -48,6 +51,9 @@ export const HomeLauncherHub: React.FC = () => {
         }
         const main = await db.branches.where('org_id').equals(orgId).and((b) => b.is_main).first();
         if (main) setBranchName(main.name);
+        const treasury = await db.treasuries.where('org_id').equals(orgId).and((t) => t.is_active && t.is_default).first()
+          || await db.treasuries.where('org_id').equals(orgId).and((t) => t.is_active).first();
+        if (treasury) setTreasuryBalance(Number(treasury.current_balance) || 0);
       })
       .catch(() => {
         setBranchName('الفرع الرئيسي');
@@ -88,6 +94,20 @@ export const HomeLauncherHub: React.FC = () => {
           {userName.charAt(0)}
         </div>
       </div>
+
+      {/* Treasury quick balance */}
+      <Link href="/accounts/treasuries" className="flex items-center justify-between gap-4 rounded-2xl border border-[#C49A52]/20 bg-[#1A1213] px-5 py-4 transition hover:border-[#C49A52]/40">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#C49A52]/10 text-[#D6B16E]"><Wallet className="h-5 w-5" /></span>
+          <div>
+            <p className="text-xs font-bold text-[#BBAA9B]">رصيد الخزينة الرئيسية</p>
+            <p className={`mt-1 text-2xl font-black tabular-nums ${treasuryBalance !== null && treasuryBalance < 0 ? 'text-rose-500' : 'text-[#F7F0E7]'}`}>
+              {treasuryBalance === null ? '—' : `${formatNumber(treasuryBalance)} ج.م`}
+            </p>
+          </div>
+        </div>
+        <span className="text-xs font-bold text-[#D6B16E]">عرض الخزائن ←</span>
+      </Link>
 
       {/* 4 Large Module Columns Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 w-full">

@@ -124,7 +124,11 @@ export default function ContactProfilePage() {
                   </div>
                 </div>
               </div>
-              <Button onClick={() => router.push(`/contacts/new?edit=${contact.id}`)} className="shrink-0 bg-[#9A2634] text-white hover:bg-[#B23845]">تعديل بيانات الجهة</Button>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Button variant="outline" onClick={() => router.push(`/accounts/vouchers?contact=${contact.id}&type=receipt`)} className="border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/10">سند قبض</Button>
+                <Button variant="outline" onClick={() => router.push(`/accounts/vouchers?contact=${contact.id}&type=payment`)} className="border-rose-400/30 text-rose-300 hover:bg-rose-500/10">سند صرف</Button>
+                <Button onClick={() => router.push(`/contacts/new?edit=${contact.id}`)} className="bg-[#9A2634] text-white hover:bg-[#B23845]">تعديل بيانات الجهة</Button>
+              </div>
             </div>
           </section>
 
