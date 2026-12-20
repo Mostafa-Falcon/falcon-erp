@@ -54,7 +54,7 @@ export default function PlatformAdminOverviewPage() {
   ];
 
   return (
-    <div dir="rtl" className="mx-auto w-full max-w-[1500px] space-y-8">
+    <div dir="rtl" className="mx-auto w-full max-w-[1500px] space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col items-stretch gap-5 rounded-3xl border border-[#C49A52]/20 bg-gradient-to-l from-[#2A1719] via-[#1B1213] to-[#171011] p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
         <div className="flex min-w-0 items-center gap-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-[#C49A52]/35 bg-[#C49A52]/10 text-[#D6B16E] sm:h-14 sm:w-14"><ShieldCheck className="h-6 w-6 sm:h-7 sm:w-7" /></span>
