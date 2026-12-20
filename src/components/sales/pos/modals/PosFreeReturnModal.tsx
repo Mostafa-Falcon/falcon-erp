@@ -94,10 +94,27 @@ export function PosFreeReturnModal({
  const [refundType, setRefundType] = useState<'cash'|'credit'>('cash');
  const [lines, setLines] = useState<FreeReturnLine[]>([]);
  const [selectedProductToAdd, setSelectedProductToAdd] = useState<string>('');
+ const [productQuery, setProductQuery] = useState<string>('');
  const [isSaving, setIsSaving] = useState<boolean>(false);
 
  const getProductName = (id: string) => products.find((p) => p.id === id)?.name ||'صنف';
  const getProductSku = (id: string) => products.find((p) => p.id === id)?.sku ||'—';
+
+ const normalizeSearch = (value: string) => String(value || '')
+  .replace(/[\u064B-\u065F]/g, '')
+  .replace(/[أإآ]/g, 'ا')
+  .replace(/ى/g, 'ي')
+  .replace(/ة/g, 'ه')
+  .toLowerCase()
+  .trim();
+
+ const productMatches = useMemo(() => {
+  const term = normalizeSearch(productQuery);
+  if (!term) return products.slice(0, 8);
+  return products.filter((p) =>
+   normalizeSearch(p.name).includes(term) || normalizeSearch(p.sku).includes(term)
+  ).slice(0, 8);
+ }, [products, productQuery]);
 
  const handleAddProduct = (pId: string) => {
  if (!pId) return;
@@ -332,18 +349,30 @@ export function PosFreeReturnModal({
  <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
  إضافة صنف للمرتجع:
  </Label>
- <Select value={selectedProductToAdd} onValueChange={handleAddProduct}>
- <SelectTrigger className="h-10 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800">
- <SelectValue placeholder="+ ابحث واختر الصنف لإضافته إلى قائمة المرتجع..."/>
- </SelectTrigger>
- <SelectContent className="rounded-xl border-slate-200 dark:border-slate-800 max-h-60">
- {products.map((p) => (
- <SelectItem key={p.id} value={p.id}>
- {p.name} — سعر البيع: {formatNumber(p.sale_price)} ج.م
- </SelectItem>
+ <div className="relative">
+ <Search className="absolute right-3 top-3 h-4 w-4 text-slate-400"/>
+ <Input
+ value={productQuery}
+ onChange={(e) => setProductQuery(e.target.value)}
+ placeholder="ابحث بالاسم أو SKU أو الباركود..."
+ className="h-10 pr-9 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+ />
+ {productQuery.trim() && productMatches.length > 0 && (
+ <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-surface shadow-lg">
+ {productMatches.map((p) => (
+ <button
+ key={p.id}
+ type="button"
+ onClick={() => { handleAddProduct(p.id); setProductQuery(''); setSelectedProductToAdd(''); }}
+ className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-right text-xs font-bold hover:bg-muted/50"
+ >
+ <span className="truncate">{p.name}</span>
+ <span className="shrink-0 font-mono text-2xs text-slate-400">{p.sku || '—'}</span>
+ </button>
  ))}
- </SelectContent>
- </Select>
+ </div>
+ )}
+ </div>
  </div>
 
  {/* Items Table */}

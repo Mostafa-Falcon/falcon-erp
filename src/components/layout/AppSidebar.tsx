@@ -319,6 +319,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, isDesktop, onClo
             icon: <Icons.Settings />,
             subItems: [
                 { label: 'إعدادات المنشأة والنظام', href: '/settings', icon: <Settings className="w-4 h-4" /> },
+                { label: 'الدفع والتفعيل', href: '/settings/payment', icon: <Wallet className="w-4 h-4" /> },
                 { label: 'الهوية البصرية والشعار', href: '/settings/branding', icon: <Palette className="w-4 h-4" /> },
                 { label: 'تفضيلات وتخصيص النظام', href: '/settings/preferences', icon: <SlidersHorizontal className="w-4 h-4" /> },
                 { label: 'الفروع والمناطق', href: '/settings/branches', icon: <Store className="w-4 h-4" /> },
