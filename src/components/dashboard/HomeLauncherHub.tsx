@@ -28,6 +28,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
+import { supabase } from '@/core/supabase/supabase_client';
 
 export const HomeLauncherHub: React.FC = () => {
   const { currentUser, activeBranchId } = useSessionStore();
@@ -53,7 +54,17 @@ export const HomeLauncherHub: React.FC = () => {
         if (main) setBranchName(main.name);
         const treasury = await db.treasuries.where('org_id').equals(orgId).and((t) => t.is_active && t.is_default).first()
           || await db.treasuries.where('org_id').equals(orgId).and((t) => t.is_active).first();
-        if (treasury) setTreasuryBalance(Number(treasury.current_balance) || 0);
+        if (treasury) {
+          setTreasuryBalance(Number(treasury.current_balance) || 0);
+        } else if (supabase) {
+          const { data: cloud } = await supabase
+            .from('treasuries')
+            .select('current_balance')
+            .eq('org_id', orgId)
+            .eq('is_active', true)
+            .maybeSingle();
+          if (cloud) setTreasuryBalance(Number(cloud.current_balance) || 0);
+        }
       })
       .catch(() => {
         setBranchName('الفرع الرئيسي');
@@ -96,17 +107,17 @@ export const HomeLauncherHub: React.FC = () => {
       </div>
 
       {/* Treasury quick balance */}
-      <Link href="/accounts/treasuries" className="flex items-center justify-between gap-4 rounded-2xl border border-[#C49A52]/20 bg-[#1A1213] px-5 py-4 transition hover:border-[#C49A52]/40">
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#C49A52]/10 text-[#D6B16E]"><Wallet className="h-5 w-5" /></span>
-          <div>
-            <p className="text-xs font-bold text-[#BBAA9B]">رصيد الخزينة الرئيسية</p>
-            <p className={`mt-1 text-2xl font-black tabular-nums ${treasuryBalance !== null && treasuryBalance < 0 ? 'text-rose-500' : 'text-[#F7F0E7]'}`}>
+      <Link href="/accounts/treasuries" className="flex items-center justify-between gap-4 rounded-2xl border border-[#C49A52]/25 bg-surface px-5 py-4 shadow-2xs transition hover:border-[#C49A52]/50">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#C49A52]/10 text-[#B8863E]"><Wallet className="h-5 w-5" /></span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">رصيد الخزينة الرئيسية</p>
+            <p className={`mt-1 text-2xl font-black tabular-nums ${treasuryBalance !== null && treasuryBalance < 0 ? 'text-rose-600' : 'text-slate-900 dark:text-white'}`}>
               {treasuryBalance === null ? '—' : `${formatNumber(treasuryBalance)} ج.م`}
             </p>
           </div>
         </div>
-        <span className="text-xs font-bold text-[#D6B16E]">عرض الخزائن ←</span>
+        <span className="shrink-0 text-xs font-bold text-[#B8863E]">عرض الخزائن ←</span>
       </Link>
 
       {/* 4 Large Module Columns Grid */}
