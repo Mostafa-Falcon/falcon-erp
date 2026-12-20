@@ -118,6 +118,22 @@ export class PurchasesRepository {
  if (creator.branch_id && creator.branch_id !== params.branchId && !['owner', 'admin'].includes(creator.role)) throw new Error('لا يمكنك إنشاء فاتورة على فرع آخر.');
  const supplier = await db.contacts.get(params.supplierId);
  if (!supplier || supplier.org_id !== params.orgId || !supplier.is_active || !['supplier', 'both'].includes(supplier.type)) throw new Error('المورد المحدد غير صالح أو لا يتبع المنشأة الحالية.');
+
+ // Idempotency: a slow submit or a retried sync must not create a second
+ // identical purchase invoice for the same supplier within a short window.
+ const signature = (items: { productId?: string; product_id?: string; quantity: number; unitCost?: number; unit_cost?: number }[]) =>
+  items.map((i) => `${i.productId || i.product_id}|${i.quantity}|${i.unitCost ?? i.unit_cost}`).sort().join(';');
+ const incomingSignature = signature(params.items);
+ const recentInvoices = await db.purchase_invoices
+  .where('org_id').equals(params.orgId)
+  .and((inv) => inv.supplier_id === params.supplierId && !inv.is_deleted && Date.now() - new Date(inv.created_at).getTime() < 5 * 60 * 1000)
+  .toArray();
+ for (const recent of recentInvoices) {
+  const recentItems = await db.purchase_invoice_items.where('invoice_id').equals(recent.id).toArray();
+  if (signature(recentItems) === incomingSignature) {
+   throw new Error('تم تسجيل فاتورة بنفس الأصناف والكميات لهذا المورد خلال الدقائق الماضية. راجع فواتير المورد قبل الحفظ مرة أخرى.');
+  }
+ }
  const warehouse = await db.warehouses.get(params.warehouseId);
  if (!warehouse || warehouse.org_id !== params.orgId || !warehouse.is_active || (warehouse.branch_id && warehouse.branch_id !== params.branchId)) throw new Error('المخزن المحدد غير صالح أو لا يتبع فرع العملية.');
  const productIds = [...new Set(params.items.map((item) => item.productId))];

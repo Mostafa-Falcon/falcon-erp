@@ -8,7 +8,7 @@ import { useSessionStore } from '@/core/state/useSessionStore';
 import { SettingsRepository } from '@/modules/settings/settings_repository';
 import { db } from '@/core/db/app_database';
 import type { Organization } from '@/types';
-import { BadgeDollarSign, MessageCircle, Save, Smartphone, Wallet } from 'lucide-react';
+import { MessageCircle, Save, ShieldCheck, Smartphone, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 
 const WHATSAPP_NUMBER = '01034145441';
@@ -21,6 +21,7 @@ export default function PaymentActivationPage() {
   const isOwner = currentUser?.role === 'owner' || currentUser?.role === 'super_admin';
   const [org, setOrg] = useState<Organization | null>(null);
   const [method, setMethod] = useState<'vodafone' | 'instapay'>('vodafone');
+  const [plan, setPlan] = useState<'monthly' | 'annual'>('monthly');
   const [vodafone, setVodafone] = useState(DEFAULT_VODAFONE);
   const [instapay, setInstapay] = useState(DEFAULT_INSTAPAY);
   const [accountName, setAccountName] = useState('شركه الكميلي للتوريدات العموميه');
@@ -34,12 +35,14 @@ export default function PaymentActivationPage() {
         setOrg(organization);
         setAccountName(organization.name || accountName);
       }
-      const [m, v, i] = await Promise.all([
+      const [m, v, i, p] = await Promise.all([
         SettingsRepository.getSetting('payment_method'),
         SettingsRepository.getSetting('payment_vodafone_number'),
         SettingsRepository.getSetting('payment_instapay_handle'),
+        SettingsRepository.getSetting('subscription_plan'),
       ]);
       if (m?.value === 'instapay' || m?.value === 'vodafone') setMethod(m.value);
+      if (p?.value === 'annual' || p?.value === 'monthly') setPlan(p.value);
       if (v?.value) setVodafone(String(v.value));
       if (i?.value) setInstapay(String(i.value));
     })();
@@ -53,6 +56,7 @@ export default function PaymentActivationPage() {
         SettingsRepository.setSetting(orgId, 'payment_method', method, 'طريقة الدفع المفضلة للتفعيل'),
         SettingsRepository.setSetting(orgId, 'payment_vodafone_number', vodafone, 'رقم فودافون كاش'),
         SettingsRepository.setSetting(orgId, 'payment_instapay_handle', instapay, 'معرف إنستا بي'),
+        SettingsRepository.setSetting(orgId, 'subscription_plan', plan, 'نوع الاشتراك المختار'),
       ]);
       toast.success('تم حفظ إعدادات الدفع للمنشأة.');
     } catch {
@@ -66,7 +70,8 @@ export default function PaymentActivationPage() {
     const details = method === 'instapay'
       ? `إنستا بي: ${instapay}`
       : `فودافون كاش: ${vodafone}`;
-    const message = `طلب تفعيل / تجديد اشتراك\nالمنشأة: ${accountName}\nطريقة الدفع: ${details}\nحالة الحساب: ${org?.subscription_status === 'lifetime' ? 'مفعّل مدى الحياة' : org?.subscription_status === 'active' ? 'نشط' : 'تجريبي'}\nالرجاء تأكيد التحويل وإتمام التفعيل.`;
+    const planText = plan === 'annual' ? 'اشتراك سنوي — 3,000 ج.م' : 'اشتراك شهري — 200 ج.م';
+    const message = `طلب تفعيل / تجديد اشتراك\nالمنشأة: ${accountName}\nنوع الاشتراك: ${planText}\nطريقة الدفع: ${details}\nحالة الحساب: ${org?.subscription_status === 'lifetime' ? 'مفعّل مدى الحياة' : org?.subscription_status === 'active' ? 'نشط' : 'تجريبي'}\nالرجاء تأكيد التحويل وإتمام التفعيل.`;
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   };
 
@@ -74,6 +79,20 @@ export default function PaymentActivationPage() {
     : org?.subscription_status === 'active' ? 'اشتراك نشط'
     : org?.subscription_status === 'suspended' ? 'موقوف'
     : 'فترة تجريبية';
+
+  if (org?.subscription_status === 'lifetime') {
+    return (
+      <AppShell title="الدفع والتفعيل" subtitle="حالة الحساب">
+        <div className="mx-auto w-full max-w-2xl" dir="rtl">
+          <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-8 text-center">
+            <ShieldCheck className="mx-auto mb-3 h-10 w-10 text-emerald-500" />
+            <h2 className="text-xl font-black text-emerald-700 dark:text-emerald-300">حسابك مفعّل مدى الحياة</h2>
+            <p className="mt-2 text-sm text-[#A99789]">لا يوجد اشتراك مستحق للدفع. يمكنك مراجعة باقي الإعدادات من القائمة.</p>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell title="الدفع والتفعيل" subtitle="اختر طريقة الدفع، وأرسل بيانات التحويل لتفعيل حساب المنشأة">
@@ -92,7 +111,21 @@ export default function PaymentActivationPage() {
         </div>
 
         <section className="rounded-2xl border border-border bg-surface p-5">
-          <h3 className="text-base font-black">طريقة الدفع المفضلة</h3>
+          <h3 className="text-base font-black">نوع الاشتراك</h3>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <button type="button" disabled={!isOwner} onClick={() => setPlan('monthly')} className={`rounded-xl border p-4 text-right transition ${plan === 'monthly' ? 'border-[#C49A52]/50 bg-[#C49A52]/10' : 'border-border hover:bg-muted/40'}`}>
+              <span className="block text-sm font-black">اشتراك شهري</span>
+              <span className="mt-1 block text-2xl font-black tabular-nums text-[#B8863E]">200 ج.م</span>
+              <span className="mt-1 block text-xs text-muted-foreground">تجديد كل شهر</span>
+            </button>
+            <button type="button" disabled={!isOwner} onClick={() => setPlan('annual')} className={`rounded-xl border p-4 text-right transition ${plan === 'annual' ? 'border-[#C49A52]/50 bg-[#C49A52]/10' : 'border-border hover:bg-muted/40'}`}>
+              <span className="block text-sm font-black">اشتراك سنوي</span>
+              <span className="mt-1 block text-2xl font-black tabular-nums text-[#B8863E]">3,000 ج.م</span>
+              <span className="mt-1 block text-xs text-muted-foreground">تجديد كل سنة</span>
+            </button>
+          </div>
+
+          <h3 className="mt-6 text-base font-black">طريقة الدفع المفضلة</h3>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <button type="button" disabled={!isOwner} onClick={() => setMethod('vodafone')} className={`flex items-center gap-3 rounded-xl border p-4 text-right transition ${method === 'vodafone' ? 'border-[#C49A52]/50 bg-[#C49A52]/10' : 'border-border hover:bg-muted/40'}`}>
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-red-500/10 text-red-500"><Wallet className="h-5 w-5" /></span>
