@@ -9,9 +9,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { db } from '@/core/db/app_database';
 import { useSessionStore } from '@/core/state/useSessionStore';
 import { ContactsRepository } from '@/modules/contacts/contacts_repository';
-import { formatNumber } from '@/lib/format';
+import { formatDate, formatNumber } from '@/lib/format';
 import type { Contact, ContactTransaction, PurchaseInvoice, SalesInvoice, FinancialVoucher, OwnerLoan } from '@/types';
-import { ArrowRight, Building2, CalendarDays, FileText, Wallet, Phone, Mail, MapPin, RefreshCw, UserRound, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, FileText, Wallet, Phone, Mail, MapPin, RefreshCw, UserRound, ArrowDownLeft, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 
 const TYPE_LABEL: Record<string, string> = {
@@ -39,6 +39,7 @@ export default function ContactProfilePage() {
   const [loans, setLoans] = useState<OwnerLoan[]>([]);
   const [loading, setLoading] = useState(true);
   const [docTab, setDocTab] = useState<'sales' | 'purchases' | 'vouchers' | 'loans'>('sales');
+  const [expandedDoc, setExpandedDoc] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -85,11 +86,47 @@ export default function ContactProfilePage() {
 
   const totalSales = useMemo(() => sales.reduce((sum, row) => sum + (row.total || 0), 0), [sales]);
   const totalPurchases = useMemo(() => purchases.reduce((sum, row) => sum + (row.total || 0), 0), [purchases]);
-  const timeline = useMemo(() => transactions.map((row) => ({
-    id: row.id, date: row.created_at, title: REF_LABEL[row.reference_type] || row.reference_type,
-    detail: row.notes || 'حركة مالية مسجلة', debit: row.debit || 0, credit: row.credit || 0,
-    balance: row.balance_after || 0, referenceType: row.reference_type, referenceId: row.reference_id,
-  })), [transactions]);
+
+  // Resolve document numbers instead of leaking internal UUIDs to the owner.
+  const documentLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    sales.forEach((row) => labels.set(row.id, `فاتورة مبيعات ${row.invoice_number}`));
+    purchases.forEach((row) => labels.set(row.id, `فاتورة مشتريات ${row.system_invoice_number || row.invoice_number}`));
+    vouchers.forEach((row) => labels.set(row.id, `${row.type === 'receipt' ? 'سند قبض' : 'سند صرف'} ${row.voucher_no}`));
+    loans.forEach((row) => labels.set(row.id, `استلاف ${row.loan_number || ''}`.trim()));
+    return labels;
+  }, [sales, purchases, vouchers, loans]);
+
+  // A single document can post several ledger events (add / reverse / settle).
+  // Group them into one readable card so the statement is not mistaken for
+  // duplicate invoices, while keeping every event in the expandable detail.
+  const timeline = useMemo(() => {
+    const groups = new Map<string, {
+      id: string; title: string; date: string; debit: number; credit: number;
+      balance: number; events: { note: string; debit: number; credit: number; date: string }[];
+    }>();
+    for (const row of transactions) {
+      const key = row.reference_id || row.id;
+      const label = documentLabels.get(key)
+        || (row.notes?.match(/(?:فاتورة مشتريات رقم|PUR-|INV-|SUP-|RET-)[^\s،|]*/)?.[0])
+        || REF_LABEL[row.reference_type]
+        || 'حركة مالية';
+      if (!groups.has(key)) {
+        groups.set(key, { id: key, title: label, date: row.created_at, debit: 0, credit: 0, balance: 0, events: [] });
+      }
+      const group = groups.get(key)!;
+      group.debit += row.debit || 0;
+      group.credit += row.credit || 0;
+      group.balance = row.balance_after || group.balance;
+      group.events.push({
+        note: row.notes || REF_LABEL[row.reference_type] || 'حركة دفترية',
+        debit: row.debit || 0,
+        credit: row.credit || 0,
+        date: row.created_at,
+      });
+    }
+    return [...groups.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }, [transactions, documentLabels]);
 
   return (
     <AppShell
@@ -137,7 +174,7 @@ export default function ContactProfilePage() {
               { label: 'الرصيد الحالي', value: money(Math.abs(contact.current_balance)), note: contact.current_balance > 0 ? 'مدين — مستحق للمنشأة' : contact.current_balance < 0 ? 'دائن — مستحق للجهة' : 'الحساب متزن', icon: Wallet, tone: contact.current_balance > 0 ? 'text-rose-600' : 'text-emerald-600' },
               { label: 'إجمالي المبيعات', value: money(totalSales), note: `${sales.length} فاتورة غير ملغاة`, icon: ArrowUpRight, tone: 'text-emerald-600' },
               { label: 'إجمالي المشتريات', value: money(totalPurchases), note: `${purchases.length} فاتورة غير ملغاة`, icon: ArrowDownLeft, tone: 'text-rose-600' },
-              { label: 'حركات الحساب', value: formatNumber(transactions.length), note: 'حركة دفترية مسجلة', icon: CalendarDays, tone: 'text-[#D6B16E]' },
+              { label: 'المستندات المرتبطة', value: formatNumber(timeline.length), note: `${transactions.length} حدث دفتري مسجل`, icon: CalendarDays, tone: 'text-[#D6B16E]' },
             ].map((item) => (
               <Card key={item.label} className="border-border bg-surface shadow-sm">
                 <CardContent className="p-5">
@@ -162,21 +199,42 @@ export default function ContactProfilePage() {
                 <div className="divide-y divide-border">
                   {timeline.length === 0 ? (
                     <p className="p-8 text-center text-sm text-muted-foreground">لا توجد حركات مالية مسجلة لهذه الجهة.</p>
-                  ) : [...timeline].reverse().map((row) => (
-                    <div key={row.id} className="grid gap-3 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-black">{row.title}</span>
-                          <span className="text-[11px] text-muted-foreground">{new Date(row.date).toLocaleString('ar-EG')}</span>
+                  ) : timeline.map((row) => (
+                    <div key={row.id} className="px-4 py-4 transition hover:bg-muted/30 sm:px-5">
+                      <button type="button" onClick={() => setExpandedDoc(expandedDoc === row.id ? null : row.id)} className="flex w-full flex-wrap items-start justify-between gap-3 text-right">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-black text-slate-900 dark:text-white">{row.title}</span>
+                            <span className="rounded-md bg-muted/60 px-2 py-0.5 text-[10px] font-bold text-muted-foreground">{formatDate(row.date)}</span>
+                            {row.events.length > 1 && (
+                              <span className="rounded-md bg-[#C49A52]/10 px-2 py-0.5 text-[10px] font-black text-[#B8863E]">{row.events.length} حركات على نفس المستند</span>
+                            )}
+                          </div>
+                          <p className="mt-1 max-w-md truncate text-[11px] text-muted-foreground">
+                            {row.events.length > 1 ? 'تتضمن الإضافة والعكس والتسوية — اضغط لعرض التفاصيل' : row.events[0]?.note}
+                          </p>
                         </div>
-                        <p className="mt-1 truncate text-xs text-muted-foreground">{row.detail}</p>
-                        <p className="mt-1 text-[10px] font-mono text-muted-foreground">مرجع: {row.referenceId}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                        {row.debit > 0 ? <span className="rounded-lg bg-rose-500/10 px-2 py-1 font-bold text-rose-600">مدين {money(row.debit)}</span> : null}
-                        {row.credit > 0 ? <span className="rounded-lg bg-emerald-500/10 px-2 py-1 font-bold text-emerald-600">دائن {money(row.credit)}</span> : null}
-                        <span className="rounded-lg bg-muted/50 px-2 py-1 font-black">الرصيد {money(Math.abs(row.balance))}</span>
-                      </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+                          {row.debit > 0 ? <span className="rounded-lg bg-rose-500/10 px-2 py-1 font-bold text-rose-600">مدين {money(row.debit)}</span> : null}
+                          {row.credit > 0 ? <span className="rounded-lg bg-emerald-500/10 px-2 py-1 font-bold text-emerald-600">دائن {money(row.credit)}</span> : null}
+                          <span className={`rounded-lg px-2 py-1 font-black ${row.balance < 0 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}`}>الرصيد {money(Math.abs(row.balance))}</span>
+                          <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${expandedDoc === row.id ? 'rotate-180' : ''}`} />
+                        </div>
+                      </button>
+                      {expandedDoc === row.id && (
+                        <div className="mt-3 space-y-2 rounded-xl border border-border bg-muted/30 p-3">
+                          {row.events.map((event, index) => (
+                            <div key={`${row.id}-${index}`} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span className="min-w-0 truncate font-bold text-muted-foreground">{event.note}</span>
+                              <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                                <span className="text-muted-foreground">{formatDate(event.date)}</span>
+                                {event.debit > 0 ? <span className="font-bold text-rose-600">مدين {money(event.debit)}</span> : null}
+                                {event.credit > 0 ? <span className="font-bold text-emerald-600">دائن {money(event.credit)}</span> : null}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

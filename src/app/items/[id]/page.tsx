@@ -119,7 +119,7 @@ export default function ItemCardPage({ params }: { params: Promise<{ id: string 
  exportMovementsToCsv={card.exportMovementsToCsv}
  baseUName={card.baseUName}
  rowPadding={card.rowPadding}
- creatorName={card.currentUser?.username}
+ creatorName={card.currentUser?.full_name || card.currentUser?.username || 'النظام'}
  />
  )}
 

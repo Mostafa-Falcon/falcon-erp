@@ -28,7 +28,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
-import { supabase } from '@/core/supabase/supabase_client';
+import { TreasuryRepository } from '@/modules/treasury/treasury_repository';
 
 export const HomeLauncherHub: React.FC = () => {
   const { currentUser, activeBranchId } = useSessionStore();
@@ -38,38 +38,35 @@ export const HomeLauncherHub: React.FC = () => {
   useEffect(() => {
     const orgId = currentUser?.org_id;
     if (!orgId) return;
+    let active = true;
 
-    Promise.resolve()
-      .then(async () => {
+    void (async () => {
+      try {
         const { db } = await import('@/core/db/app_database');
         const bid = activeBranchId || currentUser?.branch_id;
         if (bid) {
           const branch = await db.branches.get(bid);
-          if (branch) {
-            setBranchName(branch.name);
-            return;
-          }
+          if (branch && active) setBranchName(branch.name);
+        } else {
+          const main = await db.branches.where('org_id').equals(orgId).and((b) => b.is_main).first();
+          if (main && active) setBranchName(main.name);
         }
-        const main = await db.branches.where('org_id').equals(orgId).and((b) => b.is_main).first();
-        if (main) setBranchName(main.name);
-        const treasury = await db.treasuries.where('org_id').equals(orgId).and((t) => t.is_active && t.is_default).first()
-          || await db.treasuries.where('org_id').equals(orgId).and((t) => t.is_active).first();
-        if (treasury) {
-          setTreasuryBalance(Number(treasury.current_balance) || 0);
-        } else if (supabase) {
-          const { data: cloud } = await supabase
-            .from('treasuries')
-            .select('current_balance')
-            .eq('org_id', orgId)
-            .eq('is_active', true)
-            .maybeSingle();
-          if (cloud) setTreasuryBalance(Number(cloud.current_balance) || 0);
-        }
-      })
-      .catch(() => {
-        setBranchName('الفرع الرئيسي');
-      });
-  }, [currentUser, activeBranchId]);
+
+        // Load treasuries through the repository so the same cloud/offline
+        // fallback used by the treasuries page is applied on the dashboard.
+        const list = await TreasuryRepository.getTreasuries(orgId);
+        if (!active) return;
+        const mainTreasury = list.find((t) => t.is_active && t.is_default)
+          || list.find((t) => t.is_active)
+          || list[0];
+        if (mainTreasury) setTreasuryBalance(Number(mainTreasury.current_balance) || 0);
+      } catch {
+        if (active) setBranchName('الفرع الرئيسي');
+      }
+    })();
+
+    return () => { active = false; };
+  }, [currentUser?.org_id, activeBranchId]);
 
   const userName = currentUser?.full_name || currentUser?.username || 'المسؤول';
 
@@ -107,17 +104,20 @@ export const HomeLauncherHub: React.FC = () => {
       </div>
 
       {/* Treasury quick balance */}
-      <Link href="/accounts/treasuries" className="flex items-center justify-between gap-4 rounded-2xl border border-[#C49A52]/25 bg-surface px-5 py-4 shadow-2xs transition hover:border-[#C49A52]/50">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#C49A52]/10 text-[#B8863E]"><Wallet className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">رصيد الخزينة الرئيسية</p>
-            <p className={`mt-1 text-2xl font-black tabular-nums ${treasuryBalance !== null && treasuryBalance < 0 ? 'text-rose-600' : 'text-slate-900 dark:text-white'}`}>
-              {treasuryBalance === null ? '—' : `${formatNumber(treasuryBalance)} ج.م`}
+      <Link href="/accounts/treasuries" className="group flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C49A52]/30 bg-gradient-to-l from-[#C49A52]/[0.08] to-transparent px-5 py-4 shadow-2xs transition hover:border-[#C49A52]/60">
+        <div className="flex items-center gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#C49A52]/15 text-[#B8863E]"><Wallet className="h-6 w-6" /></span>
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">رصيد الخزينة الرئيسية</p>
+            <p className={`mt-0.5 text-3xl font-black tabular-nums leading-tight ${treasuryBalance !== null && treasuryBalance < 0 ? 'text-rose-600' : 'text-slate-900 dark:text-white'}`}>
+              {treasuryBalance === null ? '—' : <>{formatNumber(treasuryBalance)} <span className="text-base font-bold text-slate-500">ج.م</span></>}
             </p>
           </div>
         </div>
-        <span className="shrink-0 text-xs font-bold text-[#B8863E]">عرض الخزائن ←</span>
+        <div className="flex items-center gap-2 text-xs font-black text-[#B8863E]">
+          <span>عرض الخزائن</span>
+          <ArrowLeftRight className="h-4 w-4 transition group-hover:-translate-x-1" />
+        </div>
       </Link>
 
       {/* 4 Large Module Columns Grid */}

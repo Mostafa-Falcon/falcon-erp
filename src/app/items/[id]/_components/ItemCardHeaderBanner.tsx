@@ -39,7 +39,7 @@ export function ItemCardHeaderBanner({
  </div>
 
  <div>
- <span className="text-2xs text-slate-400 block mb-1">SKU</span>
+ <span className="text-2xs text-slate-400 block mb-1">كود الصنف</span>
  <span className="font-mono text-slate-700 dark:text-slate-300">{product.sku}</span>
  </div>
 
@@ -49,12 +49,12 @@ export function ItemCardHeaderBanner({
  </div>
 
  <div>
- <span className="text-2xs text-slate-400 block mb-1">حد التنبيه</span>
+ <span className="text-2xs text-slate-400 block mb-1">أقل كمية للتنبيه</span>
  <span className="font-mono text-slate-700 dark:text-slate-300">{product.min_stock_alert || 0}</span>
  </div>
 
  <div>
- <span className="text-2xs text-slate-400 block mb-1">التكلفة</span>
+ <span className="text-2xs text-slate-400 block mb-1">سعر الشراء</span>
  <span className="font-mono font-bold text-slate-800 dark:text-white">
  {formatNumber(product.purchase_price)} ج.م
  </span>

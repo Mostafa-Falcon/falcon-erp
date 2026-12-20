@@ -46,6 +46,7 @@ import {
  TableDensity,
  MovementColumnsState,
  TRANSACTION_TYPE_LABELS,
+ REFERENCE_LABELS,
 } from'./types';
 
 interface MovementsTabProps {
@@ -230,14 +231,14 @@ export function MovementsTab({
  checked={movementColumns.prices}
  onCheckedChange={(c) => setMovementColumns((p) => ({ ...p, prices: !!c }))}
  />
- <span>الأسعار والخصم</span>
+ <span>القيمة</span>
  </label>
  <label className="flex items-center gap-2 cursor-pointer">
  <Checkbox
  checked={movementColumns.reference}
  onCheckedChange={(c) => setMovementColumns((p) => ({ ...p, reference: !!c }))}
  />
- <span>المصدر / التاريخ</span>
+ <span>المستند</span>
  </label>
  <label className="flex items-center gap-2 cursor-pointer">
  <Checkbox
@@ -332,13 +333,13 @@ export function MovementsTab({
  className="text-2xs font-black uppercase text-center cursor-pointer select-none hover:text-blue-600 transition-colors"
  >
  <div className="flex items-center justify-center gap-1">
- <span>الأسعار والخصم</span>
+ <span>القيمة</span>
  <span className="text-3xs text-slate-400">⇅</span>
  </div>
  </TableHead>
  )}
  {movementColumns.reference && (
- <TableHead className="text-2xs font-black uppercase text-center">المصدر / التاريخ ⇅</TableHead>
+ <TableHead className="text-2xs font-black uppercase text-center">المستند ⇅</TableHead>
  )}
  {movementColumns.creator && (
  <TableHead className="text-2xs font-black uppercase text-left">بواسطة ⇅</TableHead>
@@ -383,22 +384,25 @@ export function MovementsTab({
  {/* الكمية */}
  {movementColumns.quantity && (
  <TableCell className={cn(rowPadding,'text-center font-mono font-black text-slate-900 dark:text-white')}>
- {formatNumber(tx.level_quantity ?? tx.quantity)}{''}
+ {formatNumber(tx.level_quantity ?? tx.quantity)}{' '}
  <span className="text-slate-500 font-bold">{tx.unit_name || baseUName}</span>
  </TableCell>
  )}
 
- {/* الأسعار والخصم */}
+ {/* القيمة */}
  {movementColumns.prices && (
  <TableCell className={cn(rowPadding,'text-center font-mono font-bold text-slate-700 dark:text-slate-300')}>
  {formatNumber(tx.total_cost || tx.unit_cost * tx.quantity)} ج.م
  </TableCell>
  )}
 
- {/* المصدر / الكود */}
+ {/* المستند — عرض اسم مستند مفهوم بدل المعرّف التقني */}
  {movementColumns.reference && (
- <TableCell className={cn(rowPadding,'text-center font-mono text-slate-500 text-2xs')}>
- {tx.reference_id ||'OS-MANUAL'}
+ <TableCell className={cn(rowPadding,'text-center text-slate-600 dark:text-slate-300')}>
+ <span className="inline-flex flex-col gap-0.5">
+ <span className="text-2xs font-bold">{tx.reference_number || REFERENCE_LABELS[tx.reference_type ||''] || typeMeta.label}</span>
+ {tx.reference_number && <span className="text-3xs text-slate-400">{REFERENCE_LABELS[tx.reference_type ||''] || typeMeta.label}</span>}
+ </span>
  </TableCell>
  )}
 
