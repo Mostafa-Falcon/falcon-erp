@@ -6,7 +6,14 @@ import { supabase } from '@/core/supabase/supabase_client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, RefreshCw, UserPlus, ShieldCheck, Building2, ChevronDown, ChevronUp, Ban, CheckCircle2, Users, KeyRound, X } from 'lucide-react';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '@/components/ui/dialog';
+import { formatNumber } from '@/lib/format';
+import { Search, RefreshCw, UserPlus, ShieldCheck, Building2, ChevronDown, ChevronUp, Ban, CheckCircle2, Users, KeyRound, X, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 type Account = {
@@ -41,6 +48,10 @@ export default function PlatformAccountsPage() {
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Account | null>(null);
+  const [deleteMode, setDeleteMode] = useState<'archive' | 'purge'>('archive');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const token = useCallback(async () => {
     const { data, error } = await supabase.auth.getSession();
@@ -114,7 +125,40 @@ export default function PlatformAccountsPage() {
     finally { setCreating(false); }
   };
 
-  return <div className="mx-auto w-full max-w-[1500px] space-y-6 px-4 py-5 sm:px-6 lg:px-8">
+  const removeAccount = async () => {
+    const account = deleteTarget;
+    if (!account) return;
+    if (deleteMode === 'purge' && deleteConfirm.trim().toLowerCase() !== String(account.email || '').trim().toLowerCase()) {
+      toast.error('البريد المكتوب غير مطابق لبريد الحساب.');
+      return;
+    }
+    setDeleting(true);
+    try {
+      const accessToken = await token();
+      const response = await fetch('/api/platform-admin/accounts', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({
+          userId: account.tenantUser?.id || account.id,
+          authId: account.id,
+          email: account.email,
+          mode: deleteMode,
+          confirmEmail: deleteConfirm,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'تعذر حذف الحساب.');
+      toast.success(deleteMode === 'purge' ? 'تم حذف الحساب نهائيًا.' : 'تم أرشفة الحساب وإيقاف دخوله مع الحفاظ على سجلاته.');
+      setDeleteTarget(null);
+      setDeleteConfirm('');
+      setExpanded(null);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'تعذر حذف الحساب.');
+    } finally { setDeleting(false); }
+  };
+
+  return <div className="mx-auto w-full max-w-[1500px] space-y-7">
     <header className="flex flex-col gap-4 rounded-2xl border border-[#C49A52]/20 bg-gradient-to-l from-[#28191A] via-[#1B1213] to-[#171011] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
       <div className="min-w-0">
         <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wide text-[#D6B16E]"><Users className="h-4 w-4"/> إدارة الهوية والصلاحيات</div>
@@ -143,7 +187,7 @@ export default function PlatformAccountsPage() {
         { label: 'الحسابات المعروضة', value: result?.summary.returned ?? 0, icon: Users },
         { label: 'مسؤولو المنصة النشطون في الصفحة', value: result?.summary.platformAdmins ?? 0, icon: ShieldCheck },
         { label: 'ملفات مستخدمي المنشآت في الصفحة', value: result?.summary.tenantUsers ?? 0, icon: Building2 },
-      ].map((item) => <div key={item.label} className="rounded-2xl border border-white/10 bg-[#1A1213] p-4 sm:p-5"><div className="flex items-center justify-between gap-3 text-sm text-[#BBAA9B]"><span>{item.label}</span><item.icon className="h-5 w-5 text-[#D6B16E]"/></div><p className="mt-3 text-2xl font-black tabular-nums text-[#FFF7EC]">{loading ? '—' : new Intl.NumberFormat('ar-EG').format(item.value)}</p></div>)}
+      ].map((item) => <div key={item.label} className="rounded-2xl border border-white/10 bg-[#1A1213] p-4 sm:p-5"><div className="flex items-center justify-between gap-3 text-sm text-[#BBAA9B]"><span>{item.label}</span><item.icon className="h-5 w-5 text-[#D6B16E]"/></div><p className="mt-3 text-3xl font-black tabular-nums text-[#FFF7EC]">{loading ? '—' : formatNumber(item.value)}</p></div>)}
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#1A1213]">
@@ -191,9 +235,12 @@ export default function PlatformAccountsPage() {
                 {tenant && <div className="rounded-lg border border-white/5 p-3">
                   <h4 className="mb-3 font-bold text-[#E8D7BD]">إدارة صلاحية مستخدم المنشأة</h4>
                   <label className="mb-2 block text-xs text-[#9B887A]">الدور داخل المنشأة</label>
-                  <select value={tenant.role} disabled={busy === account.id} onChange={(event) => void patch(account, { action: 'set_tenant_role', role: event.target.value })} className="h-10 w-full rounded-lg border border-white/10 bg-[#1A1213] px-3 text-sm text-white outline-none focus:border-[#C49A52]">
-                    {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                  <Select value={tenant.role} disabled={busy === account.id} onValueChange={(role) => void patch(account, { action: 'set_tenant_role', role })} dir="rtl">
+                    <SelectTrigger className="h-11 w-full rounded-xl border-white/10 bg-[#100B0C] text-sm text-white"><SelectValue placeholder="اختر الصلاحية" /></SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#C49A52]/20 bg-[#1A1213] text-white">
+                      {Object.entries(roleLabels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" disabled={busy === account.id || !tenant.isActive} onClick={() => void patch(account, { action: 'set_tenant_status', isActive: false })} className="border-red-400/25 bg-transparent text-red-200"><Ban className="ml-1 h-3.5 w-3.5"/> إيقاف الحساب</Button>
                     <Button size="sm" variant="outline" disabled={busy === account.id || tenant.isActive} onClick={() => void patch(account, { action: 'set_tenant_status', isActive: true })} className="border-emerald-400/25 bg-transparent text-emerald-200"><CheckCircle2 className="ml-1 h-3.5 w-3.5"/> إعادة التفعيل</Button>
@@ -204,6 +251,11 @@ export default function PlatformAccountsPage() {
                   <p className="mb-3 text-xs text-[#9B887A]">إيقاف الصلاحية يمنع هذا الحساب من فتح لوحة Logixa، ولا يحذف حساب Auth.</p>
                   {platform.isActive ? <Button size="sm" variant="outline" disabled={busy === account.id} onClick={() => void patch(account, { action: 'set_platform_admin_status', isActive: false })} className="border-red-400/25 bg-transparent text-red-200"><Ban className="ml-1 h-3.5 w-3.5"/> إلغاء صلاحية مسؤول المنصة</Button> : <Button size="sm" variant="outline" disabled={busy === account.id} onClick={() => void patch(account, { action: 'set_platform_admin_status', isActive: true })} className="border-emerald-400/25 bg-transparent text-emerald-200"><CheckCircle2 className="ml-1 h-3.5 w-3.5"/> إعادة صلاحية المنصة</Button>}
                 </div>}
+                <div className="rounded-xl border border-rose-400/20 bg-rose-500/5 p-3">
+                  <h4 className="mb-1 flex items-center gap-2 text-sm font-black text-rose-200"><Trash2 className="h-4 w-4" /> إدارة حذف الحساب</h4>
+                  <p className="mb-3 text-[11px] leading-5 text-[#9B887A]">الأرشفة توقف الدخول وتحافظ على كل السجلات ويمكن التراجع عنها. الحذف النهائي لا يمكن التراجع عنه ويُرفض إذا كان للحساب سجلات مالية.</p>
+                  <Button size="sm" variant="outline" disabled={busy === account.id} onClick={() => { setDeleteTarget(account); setDeleteMode('archive'); setDeleteConfirm(''); }} className="border-rose-400/25 bg-transparent text-rose-200 hover:bg-rose-500/10"><Trash2 className="ml-1 h-3.5 w-3.5" /> حذف / أرشفة الحساب</Button>
+                </div>
                 {!tenant && !platform && <p className="text-xs leading-6 text-amber-200">هذا الحساب موجود في Supabase Auth لكنه غير مرتبط بملف منشأة أو بصلاحية منصة. راجع مصدر إنشائه قبل ربطه بأي منشأة.</p>}
               </div>
             </div>}
@@ -214,6 +266,41 @@ export default function PlatformAccountsPage() {
         <div className="flex gap-2"><Button size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="border-white/10 bg-transparent text-[#E8D7BD]">السابق</Button><Button size="sm" variant="outline" disabled={!result?.pagination.hasMore || loading} onClick={() => setPage((value) => value + 1)} className="border-white/10 bg-transparent text-[#E8D7BD]">التالي</Button></div>
       </footer>
     </section>
-    <p className="text-xs leading-6 text-[#8E7C70]">الحذف النهائي للحسابات غير متاح من هذه الشاشة عمدًا؛ الإيقاف وإلغاء الصلاحية يحافظان على ارتباطات الفواتير والسجلات المالية وسجل التدقيق. لا تعرض اللوحة كلمات المرور أو PIN أو مفاتيح الجلسات.</p>
+    <p className="text-xs leading-6 text-[#8E7C70]">الحذف النهائي محجوب لأي حساب له سجلات مالية أو تدقيق؛ استخدم الأرشفة في هذه الحالة. لا تعرض اللوحة كلمات المرور أو PIN أو مفاتيح الجلسات.</p>
+
+    <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setDeleteConfirm(''); } }}>
+      <DialogContent dir="rtl" className="max-w-lg rounded-2xl border border-[#C49A52]/25 bg-[#171011] text-[#F7F0E7]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-right text-lg font-black"><AlertTriangle className="h-5 w-5 text-amber-400" /> حذف حساب مسؤول المنصة</DialogTitle>
+          <DialogDescription className="text-right text-xs leading-6 text-[#BBAA9B]">
+            الحساب: <span className="font-bold text-white">{deleteTarget?.displayName || deleteTarget?.tenantUser?.fullName || deleteTarget?.email}</span>
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <button type="button" onClick={() => setDeleteMode('archive')} className={`w-full rounded-xl border p-4 text-right transition ${deleteMode === 'archive' ? 'border-[#C49A52]/50 bg-[#C49A52]/10' : 'border-white/10 hover:bg-white/5'}`}>
+            <span className="block text-sm font-black">أرشفة الحساب (موصى به)</span>
+            <span className="mt-1 block text-[11px] leading-5 text-[#A99789]">إيقاف الدخول وإلغاء الصلاحيات مع الاحتفاظ بكل الفواتير والقيود وسجل التدقيق. قابل للتراجع.</span>
+          </button>
+          <button type="button" onClick={() => setDeleteMode('purge')} className={`w-full rounded-xl border p-4 text-right transition ${deleteMode === 'purge' ? 'border-rose-400/50 bg-rose-500/10' : 'border-white/10 hover:bg-white/5'}`}>
+            <span className="block text-sm font-black text-rose-200">حذف نهائي مع البيانات</span>
+            <span className="mt-1 block text-[11px] leading-5 text-[#A99789]">يمسح الحساب وبياناته ولا يمكن التراجع. يُرفض تلقائيًا إذا كان للحساب أي سجل مالي أو تدقيق.</span>
+          </button>
+          {deleteMode === 'purge' && (
+            <label className="block space-y-2">
+              <span className="text-[11px] font-bold text-rose-200">اكتب بريد الحساب لتأكيد الحذف النهائي:</span>
+              <span className="block font-mono text-xs text-[#8E7C70]" dir="ltr">{deleteTarget?.email || '—'}</span>
+              <Input dir="ltr" value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder="email@example.com" className="border-white/10 bg-[#100B0C] text-white" />
+            </label>
+          )}
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); }} className="border-white/10 bg-transparent text-[#E8D7BD]">إلغاء</Button>
+          <Button onClick={() => void removeAccount()} disabled={deleting || (deleteMode === 'purge' && !deleteConfirm.trim())} className={deleteMode === 'purge' ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-[#9A2634] text-white hover:bg-[#B23845]'}>
+            {deleting && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
+            {deleteMode === 'purge' ? 'تأكيد الحذف النهائي' : 'تأكيد الأرشفة'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>;
 }

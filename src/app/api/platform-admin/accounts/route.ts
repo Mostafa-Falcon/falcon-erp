@@ -286,3 +286,122 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'تعذر تحديث الحساب أو الصلاحية.' }, { status: 500 });
   }
 }
+
+/**
+ * Account removal. Two explicit modes:
+ * - archive (default, reversible): sign-in is blocked and roles are revoked,
+ *   while every financial/history record keeps its author.
+ * - purge (irreversible): only allowed when the account has no financial
+ *   footprint, and only after the caller types the account email exactly.
+ */
+export async function DELETE(request: Request) {
+  try {
+    const context = await authorize(request);
+    if ('response' in context) return context.response;
+
+    const body = await request.json() as {
+      userId?: string; authId?: string; email?: string;
+      mode?: 'archive' | 'purge'; confirmEmail?: string;
+    };
+    if (!body.userId || !UUID.test(body.userId)) return NextResponse.json({ error: 'معرّف الحساب غير صالح.' }, { status: 400 });
+    if (body.userId === context.actor.id) return NextResponse.json({ error: 'لا يمكنك حذف الحساب المستخدم حاليًا.' }, { status: 409 });
+    const mode = body.mode === 'purge' ? 'purge' : 'archive';
+    const authId = body.authId && UUID.test(body.authId) ? body.authId : null;
+
+    const [tenantRow, adminRow] = await Promise.all([
+      context.admin.from('users').select('id, org_id, role, is_active').or(`id.eq.${body.userId},auth_user_id.eq.${body.userId}`).maybeSingle(),
+      context.admin.from('platform_admins').select('user_id, is_active').eq('user_id', authId || body.userId).maybeSingle(),
+    ]);
+    if (tenantRow.error) throw tenantRow.error;
+    if (adminRow.error) throw adminRow.error;
+    const tenant = tenantRow.data as { id: string; org_id: string; role: string; is_active: boolean } | null;
+    const admin = adminRow.data as { user_id: string; is_active: boolean } | null;
+    if (!tenant && !admin && !authId) return NextResponse.json({ error: 'الحساب غير موجود.' }, { status: 404 });
+
+    if (mode === 'archive' && admin?.is_active) {
+      const { count, error } = await context.admin.from('platform_admins')
+        .select('user_id', { count: 'exact', head: true }).eq('is_active', true);
+      if (error) throw error;
+      if ((count || 0) <= 1) return NextResponse.json({ error: 'لا يمكن أرشفة آخر مسؤول نشط للمنصة.' }, { status: 409 });
+    }
+    if (mode === 'archive' && tenant?.role === 'owner' && tenant.is_active) {
+      const { count, error } = await context.admin.from('users')
+        .select('id', { count: 'exact', head: true }).eq('org_id', tenant.org_id).eq('role', 'owner').eq('is_active', true);
+      if (error) throw error;
+      if ((count || 0) <= 1) return NextResponse.json({ error: 'لا يمكن أرشفة آخر مالك نشط للمنشأة.' }, { status: 409 });
+    }
+
+    if (mode === 'purge') {
+      const typed = String(body.confirmEmail || '').trim().toLowerCase();
+      const expected = String(body.email || '').trim().toLowerCase();
+      if (!expected || typed !== expected) return NextResponse.json({ error: 'تأكيد الحذف غير مطابق لبريد الحساب.' }, { status: 400 });
+
+      // Never purge an identity that owns posted financial records.
+      const footprintTables = [
+        'sales_invoices', 'purchase_invoices', 'journal_entries', 'financial_vouchers',
+        'cashier_shifts', 'inventory_transactions', 'expenses', 'sales_returns', 'purchase_returns',
+      ];
+      const actorId = tenant?.id || authId || body.userId;
+      for (const table of footprintTables) {
+        const { count, error } = await context.admin.from(table)
+          .select('id', { count: 'exact', head: true }).eq('created_by', actorId);
+        if (error) continue; // table/column may not exist in older schemas
+        if ((count || 0) > 0) {
+          return NextResponse.json({ error: `لا يمكن الحذف النهائي: الحساب له ${count} سجل في ${table}. استخدم الأرشفة للحفاظ على السجل المالي.` }, { status: 409 });
+        }
+      }
+      const { count: auditCount, error: auditError } = await context.admin.from('platform_audit_logs')
+        .select('id', { count: 'exact', head: true }).eq('actor_user_id', actorId);
+      if (!auditError && (auditCount || 0) > 0) {
+        return NextResponse.json({ error: 'لا يمكن الحذف النهائي: الحساب له سجل تدقيق محفوظ. استخدم الأرشفة.' }, { status: 409 });
+      }
+
+      if (tenant) {
+        const { error } = await context.admin.from('users').delete().eq('id', tenant.id);
+        if (error) throw error;
+      }
+      if (admin) {
+        const { error } = await context.admin.from('platform_admins').delete().eq('user_id', admin.user_id);
+        if (error) throw error;
+      }
+      if (authId) {
+        const { error } = await context.admin.auth.admin.deleteUser(authId);
+        if (error) throw error;
+      }
+      try {
+        await writeAudit(context.admin, context.actor.id, 'platform_account_purged', tenant?.org_id || null, {
+          target_user_id: authId || body.userId, email: expected, mode,
+        });
+      } catch (auditError) {
+        console.error('[platform-admin/accounts] purge audit failed:', auditError);
+      }
+      return NextResponse.json({ success: true, mode });
+    }
+
+    // archive mode: revoke access everywhere but keep the audit trail intact.
+    if (tenant) {
+      const { error } = await context.admin.from('users')
+        .update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', tenant.id);
+      if (error) throw error;
+    }
+    if (admin) {
+      const { error } = await context.admin.from('platform_admins').update({ is_active: false }).eq('user_id', admin.user_id);
+      if (error) throw error;
+    }
+    if (authId) {
+      const { error } = await context.admin.auth.admin.updateUserById(authId, { ban_duration: '876000h' });
+      if (error) throw error;
+    }
+    try {
+      await writeAudit(context.admin, context.actor.id, 'platform_account_archived', tenant?.org_id || null, {
+        target_user_id: authId || body.userId, email: body.email || null, mode,
+      });
+    } catch (auditError) {
+      console.error('[platform-admin/accounts] archive audit failed:', auditError);
+    }
+    return NextResponse.json({ success: true, mode });
+  } catch (error) {
+    console.error('[platform-admin/accounts] DELETE failed:', error);
+    return NextResponse.json({ error: 'تعذر حذف الحساب. راجع السجلات والصلاحيات.' }, { status: 500 });
+  }
+}
